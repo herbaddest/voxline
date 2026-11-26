@@ -190,6 +190,7 @@ Then add your real inventory in **Admin → Numbers / Proxies / RDP plans**. See
 - **`/numbers`, `/proxies`, `/rdps`:** public, so anyone can browse items and prices. Pressing Select or Buy while signed out opens sign-in, with tabs for "I have an account" and "I'm new here". The page shows the item being bought, and after signing in or creating an account the visitor returns to that item's checkout.
 - **`/dashboard`:** shows the customer's wallet balance, active services, next expiry, orders in progress, a warning for services expiring within 7 days, recent wallet activity, and links to get a new service.
 - **Navigation:** visitors see Numbers, Proxies and RDPs. Signed-in customers see Dashboard, Numbers, Proxies, RDPs, Progress, My Services, Wallet and Account.
+- **`/admin` (admin console):** separate from the customer site and never linked from it. It has its own header (with email, View site and Sign out), its own navigation and its own sign-in page at **`/admin/login`**. Signed-out visitors to any `/admin/*` page are sent there and returned to that page after signing in. Customer accounts are refused, and the API enforces the admin role on every `/api/admin/*` route. Admin pages are marked `noindex`.
 
 ## Pricing and currencies
 

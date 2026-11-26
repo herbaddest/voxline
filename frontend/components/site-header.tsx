@@ -56,11 +56,6 @@ export function SiteHeader() {
           </nav>
         </div>
         <div className="hidden items-center gap-2 md:flex">
-          {user?.role === "admin" && (
-            <Link href="/admin" className={cx("rounded px-2.5 py-1.5 text-[13px]", pathname.startsWith("/admin") ? "bg-subtle font-medium" : "text-muted hover:text-ink")}>
-              Admin
-            </Link>
-          )}
           {!loading && !user && (
             <>
               <ButtonLink href="/login" variant="ghost" size="sm">
@@ -90,11 +85,6 @@ export function SiteHeader() {
                 {n.label}
               </Link>
             ))}
-            {user?.role === "admin" && (
-              <Link href="/admin" className="rounded px-2 py-2.5 text-sm">
-                Admin
-              </Link>
-            )}
             {!loading && !user && (
               <div className="mt-2 flex gap-2 border-t border-line pt-3">
                 <ButtonLink href="/login" variant="secondary" size="sm" className="flex-1">

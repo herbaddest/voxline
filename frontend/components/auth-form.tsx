@@ -57,7 +57,7 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
       const res = await api<{ user: User }>(`/api/auth/${mode}`, { method: "POST", body });
       setUser(res.user);
       // Full navigation: client-side caches may still hold the "signed out → /login" redirect for this page.
-      window.location.replace(next);
+      window.location.replace(!params.get("next") && res.user.role === "admin" ? "/admin" : next);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Something went wrong. Please try again.");
       setBusy(false);
