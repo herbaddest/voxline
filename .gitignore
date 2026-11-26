@@ -11,3 +11,7 @@ frontend/.env.local
 frontend/next-env.d.ts
 *.tsbuildinfo
 .DS_Store
+
+.env
+.env.*
+!.env.example
