@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { use, useMemo, useState } from "react";
 import { Price } from "@/components/price";
-import { ButtonLink, Container, EmptyState, ErrorText, Input, IsoTag, Loading, Notice, PageHeader, Panel, Table, Td, Th } from "@/components/ui";
+import { ButtonLink, Container, EmptyState, ErrorText, Input, IsoTag, Loading, PageHeader, Panel, Table, Td, Th } from "@/components/ui";
 import { useApi } from "@/lib/use-api";
 import type { CountryOffer, Money, NumberServiceDetail } from "@/lib/types";
 
@@ -60,12 +60,6 @@ export default function ServiceCountriesPage({ params }: { params: Promise<{ ser
                 : `Receives ${svc.name} codes. Pick a country; a free number there is assigned when you order.`
             }
           />
-          {!svc.telecom_connected && (
-            <Notice tone="warn" className="mb-4" title="Codes cannot be received yet">
-              No telecom provider is connected to Voxline, so numbers do not receive SMS or calls at the moment. Orders are activated manually;
-              an activation without a code is refunded automatically.
-            </Notice>
-          )}
           <Panel padded={false}>
             <div className="flex flex-col gap-2 border-b border-line px-5 py-3 sm:flex-row sm:items-center sm:justify-between">
               <span className="text-[13px] text-muted">

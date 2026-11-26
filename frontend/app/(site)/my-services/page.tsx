@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense } from "react";
 import { RequireAuth } from "@/components/require-auth";
-import { ConnectionBadge, NumberStatusBadge, ServiceStatusBadge } from "@/components/status";
+import { NumberStatusBadge, ServiceStatusBadge } from "@/components/status";
 import { ButtonLink, Container, EmptyState, ErrorText, IsoTag, Loading, PageHeader, Panel, Table, Td, Th, cx } from "@/components/ui";
 import { OS_FAMILY_LABEL, PROTOCOL_LABEL, IP_TYPE_LABEL, IP_VERSION_LABEL, credits, date, prettyNumber, MODE_LABEL, DELIVERY_LABEL, dateTime } from "@/lib/format";
 import { useApi } from "@/lib/use-api";
@@ -54,7 +54,7 @@ function NumbersTab() {
             <Td><span className="flex items-center gap-2 whitespace-nowrap"><IsoTag iso={n.country.iso_code} />{n.country.name}</span></Td>
             <Td><Paid usd={n.paid_usd} kes={n.paid_amount} /></Td>
             <Td className="whitespace-nowrap">{n.number_mode === "activation" ? dateTime(n.expires_at) : n.expires_at ? date(n.expires_at) : "No expiry"}</Td>
-            <Td><div className="flex flex-wrap gap-1.5"><NumberStatusBadge status={n.status} /><ConnectionBadge status={n.connection_status} /></div></Td>
+            <Td><div className="flex flex-wrap gap-1.5"><NumberStatusBadge status={n.status} /></div></Td>
             <Td className="text-right"><ButtonLink href={`/my-services/numbers/${n.id}`} variant="secondary" size="sm">Manage</ButtonLink></Td>
           </tr>
         ))}

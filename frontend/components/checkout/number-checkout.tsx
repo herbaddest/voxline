@@ -5,7 +5,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import type { ReactNode } from "react";
 import { PaymentPanel } from "@/components/checkout/payment-panel";
 import { ServiceTypeBadge } from "@/components/status";
-import { ButtonLink, Container, Dl, ErrorText, IsoTag, Loading, Notice, PageHeader, Panel, cx } from "@/components/ui";
+import { ButtonLink, Container, Dl, ErrorText, IsoTag, Loading, PageHeader, Panel, cx } from "@/components/ui";
 import { qs } from "@/lib/api";
 import { DELIVERY_LABEL, kes, usd } from "@/lib/format";
 import { useApi } from "@/lib/use-api";
@@ -167,13 +167,6 @@ export function NumberCheckout({ slug }: { slug: string }) {
             </div>
           </Panel>
 
-          {!svc.telecom_connected && (
-            <Notice tone="warn" title="Codes cannot be received yet">
-              No telecom provider is connected to Voxline, so numbers do not receive SMS or calls at the moment. You can still place the
-              order and you get the number straight away, but no code can arrive; an activation that gets no code within{" "}
-              {svc.activation_minutes} minutes is refunded to your credits automatically.
-            </Notice>
-          )}
         </div>
 
         {quote.data ? (

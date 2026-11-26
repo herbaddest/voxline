@@ -13,7 +13,7 @@ import type { AdminOrder, OrderStatus, Page } from "@/lib/types";
 import { Price } from "@/components/price";
 
 const ACTIVATE_NOTE: Record<AdminOrder["service_type"], string> = {
-  number: "The number will be assigned to the customer and its billing period starts now. It stays “not connected” until a telecom provider activates it.",
+  number: "The number is assigned to the customer and its billing period starts now.",
   proxy: "The proxy’s period starts now and the customer can view its connection details in My Services.",
   rdp: "The server’s period starts now and the customer can view the login in My Services.",
 };

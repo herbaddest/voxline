@@ -25,7 +25,6 @@ function Countdown({ until }: { until: string }) {
 function OrderDetail({ reference }: { reference: string }) {
   const { data: o, error, loading, setData } = useApi<Order>(`/api/progress/${reference}`);
   const wallet = useApi<Wallet>("/api/wallet");
-  const telecom = useApi<{ configured: boolean }>("/api/telecom/status");
   const [busy, setBusy] = useState<"" | "pay" | "cancel">("");
   const [actionError, setActionError] = useState("");
 
@@ -92,11 +91,6 @@ function OrderDetail({ reference }: { reference: string }) {
               <Notice tone="ok" className="mt-4" title={`Waiting for your ${o.number_service_name ?? ""} code`}>
                 Use <span className="font-mono">{o.assigned_number}</span> now. The number is held for another{" "}
                 <Countdown until={o.activation_expires_at} />; if no code arrives in that time, your credits are refunded.
-                {telecom.data && !telecom.data.configured && (
-                  <span className="mt-1 block text-warn">
-                    No telecom provider is connected yet, so a code cannot arrive. This order will be refunded when the window ends.
-                  </span>
-                )}
               </Notice>
             )}
             {o.status === "active" && o.number_mode !== "activation" && (

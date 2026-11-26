@@ -9,11 +9,11 @@ import { Button, Container, EmptyState, ErrorText, Loading, Notice, PageHeader, 
 import { api, ApiError, qs } from "@/lib/api";
 import { amount, credits, dateTime, kes, rateLabel } from "@/lib/format";
 import { useApi } from "@/lib/use-api";
-import type { CreditPack, Page, PaymentConfig, Transaction, Wallet, WalletEntry } from "@/lib/types";
+import type { CreditPack, Page, Transaction, Wallet, WalletEntry } from "@/lib/types";
 
 const KIND_LABEL: Record<WalletEntry["kind"], string> = { deposit: "Credits bought", order_payment: "Order", refund: "Refund", adjustment: "Adjustment" };
 
-function TopUp({ config }: { config: PaymentConfig }) {
+function TopUp() {
   const params = useSearchParams();
   const packs = useApi<CreditPack[]>("/api/wallet/packs");
   const need = Number(params.get("need") || 0) || 0;
@@ -40,14 +40,6 @@ function TopUp({ config }: { config: PaymentConfig }) {
     }
   }
 
-  if (!config.configured) {
-    return (
-      <Notice tone="warn" title="Buying credits is not enabled yet">
-        Paystack has not been configured on this server, so no payment can be taken. Once an administrator adds the Paystack keys, you can
-        buy credits here. Your balance is unaffected.
-      </Notice>
-    );
-  }
   if (packs.loading && !packs.data) return <Loading />;
   if (packs.error) return <ErrorText>{packs.error.message}</ErrorText>;
   if (list.length === 0) return <p className="text-sm text-muted">No credit packs are on sale right now.</p>;
@@ -94,7 +86,6 @@ function TopUp({ config }: { config: PaymentConfig }) {
 
 function WalletView() {
   const wallet = useApi<Wallet>("/api/wallet");
-  const config = useApi<PaymentConfig>("/api/payments/config");
   const [tab, setTab] = useState<"ledger" | "payments">("ledger");
   const [page, setPage] = useState(1);
   const ledger = useApi<Page<WalletEntry>>(tab === "ledger" ? `/api/wallet/ledger${qs({ page, page_size: 15 })}` : null);
@@ -180,7 +171,7 @@ function WalletView() {
 
         <Panel padded={false} className="h-fit lg:order-2">
           <PanelHeader title="Top up" description="Choose a pack. Paystack charges the KES amount shown." />
-          <div className="p-5">{config.data ? <TopUp config={config.data} /> : config.error ? <ErrorText>{config.error.message}</ErrorText> : <Loading />}</div>
+          <div className="p-5"><TopUp /></div>
         </Panel>
       </div>
     </Container>

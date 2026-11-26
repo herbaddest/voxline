@@ -4,8 +4,8 @@ import Link from "next/link";
 import { use, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { RequireAuth } from "@/components/require-auth";
-import { ConnectionBadge, NumberStatusBadge } from "@/components/status";
-import { Button, Container, Dl, EmptyState, ErrorText, IsoTag, Loading, Notice, Panel, PanelHeader } from "@/components/ui";
+import { NumberStatusBadge } from "@/components/status";
+import { Button, Container, Dl, EmptyState, ErrorText, IsoTag, Loading, Panel, PanelHeader } from "@/components/ui";
 import { api, ApiError } from "@/lib/api";
 import { DELIVERY_LABEL, NUMBER_TYPE_LABEL, credits, date, dateTime, modeText, prettyNumber } from "@/lib/format";
 import { useApi } from "@/lib/use-api";
@@ -15,9 +15,9 @@ type Features = { sms: { available: boolean; reason: string | null }; voice: { a
 type Message = { id: number; sender: string; body: string; received_at: string };
 type Call = { id: number; direction: string; counterparty: string; status: string; duration_seconds: number; started_at: string };
 
-function Inbox({ id, available, reason, tick }: { id: number; available: boolean; reason: string | null; tick: number }) {
+function Inbox({ id, available, tick }: { id: number; available: boolean; reason?: string | null; tick: number }) {
   const msgs = useApi<Message[]>(available ? `/api/my-services/numbers/${id}/messages?t=${tick}` : null);
-  if (!available) return <EmptyState title="SMS inbox unavailable">{reason}</EmptyState>;
+  if (!available) return <EmptyState title="No messages yet">Codes and messages for this order will appear here.</EmptyState>;
   if (msgs.loading && !msgs.data) return <Loading />;
   if (!msgs.data?.length) return <EmptyState title="No messages yet">Codes and messages for this order will appear here.</EmptyState>;
   return (
@@ -32,9 +32,9 @@ function Inbox({ id, available, reason, tick }: { id: number; available: boolean
   );
 }
 
-function Calls({ id, available, reason }: { id: number; available: boolean; reason: string | null }) {
+function Calls({ id, available }: { id: number; available: boolean; reason?: string | null }) {
   const calls = useApi<Call[]>(available ? `/api/my-services/numbers/${id}/calls` : null);
-  if (!available) return <EmptyState title="Calls unavailable">{reason}</EmptyState>;
+  if (!available) return <EmptyState title="No calls yet" />;
   if (calls.loading) return <Loading />;
   if (!calls.data?.length) return <EmptyState title="No calls yet" />;
   return (
@@ -160,23 +160,9 @@ function NumberDetail({ id }: { id: string }) {
         <IsoTag iso={num.country.iso_code} />
         <h1 className="font-mono text-xl font-semibold tabular">{prettyNumber(num.number, num.country.dial_code)}</h1>
         <NumberStatusBadge status={num.status} />
-        <ConnectionBadge status={num.connection_status} />
       </div>
 
       {num.number_mode === "activation" && num.order_status === "active" && <WaitingForCode num={num} onChanged={n.reload} />}
-
-      {num.connection_status !== "connected" && (
-        <Notice tone="warn" className="mb-6" title={num.telecom_connected ? "Not connected to a telecom network" : "Codes cannot be received yet"}>
-          {num.telecom_connected
-            ? "This number is assigned to you, but it cannot receive SMS or calls until it is connected. We will notify you when that changes."
-            : "No telecom provider is connected to Voxline, so this number does not receive SMS or calls yet."}
-          {num.number_mode === "activation" && num.activation_expires_at && num.order_status !== "active" && (
-            <span className="mt-1 block">
-              The activation window ends {dateTime(num.activation_expires_at)}. If no code has arrived by then, your credits are refunded.
-            </span>
-          )}
-        </Notice>
-      )}
 
       <div className="grid gap-6 md:grid-cols-[1fr_300px]">
         <div className="space-y-6">
