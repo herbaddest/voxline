@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session, joinedload
 from database import get_db
 from models.base import ProductStatus
 from models.number import Country
-from models.proxy import ProxyIPType, ProxyProduct, ProxyProtocol
+from models.proxy import ProxyIPType, ProxyIPVersion, ProxyProduct, ProxyProtocol
 from models.rdp import OSFamily, RDPPlan
 from routes.serializers import product_out
 from schemas.common import Page
@@ -60,13 +60,15 @@ def list_proxies(
     country: str | None = Query(None, min_length=2, max_length=2, description="ISO country code"),
     protocol: ProxyProtocol | None = None,
     ip_type: ProxyIPType | None = None,
+    ip_version: ProxyIPVersion | None = None,
     q: str | None = Query(None, max_length=60),
     in_stock: bool = False,
     sort: str = Query("price_asc", pattern="^(price_asc|price_desc|duration|newest)$"),
     page: int = Query(1, ge=1), page_size: int = Query(24, ge=1, le=100),
     db: Session = Depends(get_db),
 ):
-    stmt = proxy_catalog.public_query(country, protocol.value if protocol else None, ip_type.value if ip_type else None, q, in_stock)
+    stmt = proxy_catalog.public_query(country, protocol.value if protocol else None, ip_type.value if ip_type else None, q, in_stock,
+                                     ip_version.value if ip_version else None)
     rate = pricing.current_rate(db)
     sorts = _sorts(ProxyProduct, rate, {"duration": (ProxyProduct.duration_days.asc(),)})
     return _page(db, stmt, (*sorts[sort], ProxyProduct.id), page, page_size, rate)

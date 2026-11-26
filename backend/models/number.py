@@ -59,9 +59,11 @@ class PhoneNumber(TimestampMixin, Base):
     sms_capable: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     voice_capable: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
 
-    price: Mapped[int] = mapped_column(Integer, nullable=False)  # minor units
-    currency: Mapped[str] = mapped_column(String(3), nullable=False)
-    billing_period_days: Mapped[int | None] = mapped_column(Integer)  # None = no expiry
+    # Legacy per-line price (v1–v5). Numbers are now sold through number services (models/number_service.py);
+    # these columns are kept for history and are no longer used for new orders.
+    price: Mapped[int | None] = mapped_column(Integer)  # minor units
+    currency: Mapped[str | None] = mapped_column(String(3))
+    billing_period_days: Mapped[int | None] = mapped_column(Integer)
 
     status: Mapped[NumberStatus] = mapped_column(str_enum(NumberStatus, "number_status"), default=NumberStatus.available, nullable=False)
     connection_status: Mapped[ConnectionStatus] = mapped_column(

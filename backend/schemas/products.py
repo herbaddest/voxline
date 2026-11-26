@@ -7,7 +7,7 @@ from typing import Literal
 from pydantic import BaseModel, Field, field_validator
 
 from models.base import ProductStatus, ServiceStatus
-from models.proxy import ProxyAuthMethod, ProxyIPType, ProxyProtocol, ProxyRotation
+from models.proxy import ProxyAuthMethod, ProxyIPType, ProxyIPVersion, ProxyProtocol, ProxyRotation
 from models.rdp import OSFamily
 from schemas.common import ORMModel
 from schemas.numbers import CountryBrief
@@ -21,6 +21,7 @@ class ProxyProductOut(ORMModel):
     city: str | None
     protocol: ProxyProtocol
     ip_type: ProxyIPType
+    ip_version: ProxyIPVersion
     auth_method: ProxyAuthMethod
     rotation: ProxyRotation
     bandwidth_gb: int | None
@@ -51,6 +52,7 @@ class _ProxyFields(BaseModel):
     city: str | None = Field(default=None, max_length=80)
     protocol: ProxyProtocol
     ip_type: ProxyIPType
+    ip_version: ProxyIPVersion = ProxyIPVersion.ipv4
     auth_method: ProxyAuthMethod = ProxyAuthMethod.user_pass
     rotation: ProxyRotation = ProxyRotation.static
     bandwidth_gb: int | None = Field(default=None, ge=1, le=100_000)
@@ -75,6 +77,7 @@ class ProxyProductUpdate(BaseModel):
     city: str | None = Field(default=None, max_length=80)
     protocol: ProxyProtocol | None = None
     ip_type: ProxyIPType | None = None
+    ip_version: ProxyIPVersion | None = None
     auth_method: ProxyAuthMethod | None = None
     rotation: ProxyRotation | None = None
     bandwidth_gb: int | None = Field(default=None, ge=1, le=100_000)
@@ -183,6 +186,7 @@ class MyProxyOut(ORMModel):
     city: str | None
     protocol: ProxyProtocol
     ip_type: ProxyIPType
+    ip_version: ProxyIPVersion
     auth_method: ProxyAuthMethod
     rotation: ProxyRotation
     bandwidth_gb: int | None

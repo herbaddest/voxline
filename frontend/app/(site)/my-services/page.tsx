@@ -6,7 +6,7 @@ import { Suspense } from "react";
 import { RequireAuth } from "@/components/require-auth";
 import { ConnectionBadge, NumberStatusBadge, ServiceStatusBadge } from "@/components/status";
 import { ButtonLink, Container, EmptyState, ErrorText, IsoTag, Loading, PageHeader, Panel, Table, Td, Th, cx } from "@/components/ui";
-import { OS_FAMILY_LABEL, PROTOCOL_LABEL, IP_TYPE_LABEL, date, prettyNumber } from "@/lib/format";
+import { OS_FAMILY_LABEL, PROTOCOL_LABEL, IP_TYPE_LABEL, IP_VERSION_LABEL, date, prettyNumber, MODE_LABEL, DELIVERY_LABEL, dateTime } from "@/lib/format";
 import { useApi } from "@/lib/use-api";
 import type { MyNumber, MyProxy, MyRDP } from "@/lib/types";
 import { Price } from "@/components/price";
@@ -42,15 +42,18 @@ function NumbersTab() {
   if (!data.length) return <Empty what="numbers" browse="Browse numbers" href="/numbers" />;
   return (
     <Table>
-      <thead><tr><Th>Number</Th><Th>Country</Th><Th>Paid</Th><Th>Purchased</Th><Th>Expires</Th><Th>Status</Th><Th /></tr></thead>
+      <thead><tr><Th>Number</Th><Th>Service</Th><Th>Country</Th><Th>Paid</Th><Th>Expires</Th><Th>Status</Th><Th /></tr></thead>
       <tbody>
         {data.map((n) => (
           <tr key={n.id}>
             <Td className="font-mono font-medium tabular whitespace-nowrap">{prettyNumber(n.number, n.country.dial_code)}</Td>
+            <Td className="whitespace-nowrap">
+              {n.number_service ?? "—"}
+              <span className="block text-xs text-muted">{n.number_mode ? MODE_LABEL[n.number_mode] : "Rental"}{n.delivery_method ? ` · ${DELIVERY_LABEL[n.delivery_method]}` : ""}</span>
+            </Td>
             <Td><span className="flex items-center gap-2 whitespace-nowrap"><IsoTag iso={n.country.iso_code} />{n.country.name}</span></Td>
             <Td><Paid usd={n.paid_usd} kes={n.paid_amount} /></Td>
-            <Td className="whitespace-nowrap">{date(n.assigned_at)}</Td>
-            <Td className="whitespace-nowrap">{n.expires_at ? date(n.expires_at) : "No expiry"}</Td>
+            <Td className="whitespace-nowrap">{n.number_mode === "activation" ? dateTime(n.expires_at) : n.expires_at ? date(n.expires_at) : "No expiry"}</Td>
             <Td><div className="flex flex-wrap gap-1.5"><NumberStatusBadge status={n.status} /><ConnectionBadge status={n.connection_status} /></div></Td>
             <Td className="text-right"><ButtonLink href={`/my-services/numbers/${n.id}`} variant="secondary" size="sm">Manage</ButtonLink></Td>
           </tr>
@@ -73,7 +76,7 @@ function ProxiesTab() {
           <tr key={p.id}>
             <Td><span className="font-medium">{p.product_name}</span><span className="block font-mono text-xs text-muted">{p.order_reference}</span></Td>
             <Td><span className="flex items-center gap-2 whitespace-nowrap"><IsoTag iso={p.country_iso} />{p.city || p.country_name}</span></Td>
-            <Td className="text-[13px] whitespace-nowrap">{PROTOCOL_LABEL[p.protocol]}<span className="block text-xs text-muted">{IP_TYPE_LABEL[p.ip_type]}</span></Td>
+            <Td className="text-[13px] whitespace-nowrap">{PROTOCOL_LABEL[p.protocol]}<span className="block text-xs text-muted">{IP_TYPE_LABEL[p.ip_type]} · {IP_VERSION_LABEL[p.ip_version]}</span></Td>
             <Td><Paid usd={p.paid_usd} kes={p.paid_amount} /></Td>
             <Td className="whitespace-nowrap"><Expires at={p.expires_at} /></Td>
             <Td><ServiceStatusBadge status={p.service_status} /></Td>

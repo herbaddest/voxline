@@ -1,6 +1,6 @@
 import type {
-  ConnectionStatus, NumberStatus, NumberType, OrderStatus, OSFamily, PaymentStatus, ProductStatus, ProxyAuthMethod, ProxyIPType,
-  ProxyProtocol, ProxyRotation, ServiceStatus, ServiceType, TransactionStatus,
+  ConnectionStatus, DeliveryMethod, NumberMode, NumberStatus, NumberType, OrderStatus, OSFamily, PaymentStatus, ProductStatus,
+  ProxyAuthMethod, ProxyIPType, ProxyIPVersion, ProxyProtocol, ProxyRotation, ServiceStatus, ServiceType, TransactionStatus,
 } from "./types";
 
 export function money(minor: number, currency: string): string {
@@ -131,6 +131,19 @@ export const PRODUCT_STATUS_LABEL: Record<ProductStatus, string> = { active: "Li
 
 export const PROTOCOL_LABEL: Record<ProxyProtocol, string> = { http: "HTTP", https: "HTTPS", socks5: "SOCKS5" };
 export const IP_TYPE_LABEL: Record<ProxyIPType, string> = { datacenter: "Datacenter", residential: "Residential", isp: "ISP (static residential)", mobile: "Mobile" };
+export const IP_VERSION_LABEL: Record<ProxyIPVersion, string> = { ipv4: "IPv4", ipv6: "IPv6" };
+/** Shown wherever an IPv6 proxy is sold or delivered. */
+export const IPV6_NOTE =
+  "IPv6 proxies work only on sites that support IPv6 — roughly half of them. Google search, YouTube and most webmail do not. Use IPv4 if you are unsure.";
 export const AUTH_LABEL: Record<ProxyAuthMethod, string> = { user_pass: "Username & password", ip_whitelist: "IP whitelist", both: "Password or IP whitelist" };
 export const ROTATION_LABEL: Record<ProxyRotation, string> = { static: "Static IP", rotating: "Rotating IP" };
 export const OS_FAMILY_LABEL: Record<OSFamily, string> = { windows: "Windows", linux: "Linux" };
+
+export const MODE_LABEL: Record<NumberMode, string> = { activation: "Activation", rental: "Rental" };
+export const DELIVERY_LABEL: Record<DeliveryMethod, string> = { sms: "SMS", voice: "Voice call" };
+
+/** "Activation · 20 min" / "Rental · 30 days" */
+export function modeText(mode: NumberMode | null | undefined, days: number | null | undefined, minutes = 20): string {
+  if (!mode) return "Rental";
+  return mode === "activation" ? `Activation · ${minutes} min` : `Rental · ${days ?? "—"} days`;
+}

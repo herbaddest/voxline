@@ -116,7 +116,9 @@ def delete_country(country_id: int, db: Session = Depends(get_db)):
 
 # ------------------------------------------------------------------ numbers
 def _number_out(n: PhoneNumber, rate: pricing.Rate) -> AdminNumberOut:
-    out = pricing.apply_prices(AdminNumberOut.model_validate(n), n, rate)
+    out = AdminNumberOut.model_validate(n)
+    if n.price is not None and n.currency:
+        pricing.apply_prices(out, n, rate)
     out.owner_email = n.owner.email if n.owner else None
     return out
 

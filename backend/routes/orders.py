@@ -8,9 +8,9 @@ from models.order import Order, OrderStatus, ServiceType
 from models.user import User
 from routes.serializers import order_load_options, order_out
 from schemas.common import Page
-from models.number import PhoneNumber
-from models.proxy import ProxyProduct
-from models.rdp import RDPPlan
+from models.number_service import DeliveryMethod, NumberMode
+from services.orders.base import OrderRequest
+from services.orders.registry import get_handler
 from schemas.orders import OrderCreate, OrderOut, QuoteOut
 from schemas.wallet import DepositInitOut
 from services import paystack_service, pricing
@@ -25,17 +25,22 @@ def _load(db: Session, order_id: int) -> Order:
                      .execution_options(populate_existing=True))
 
 
-CATALOGUE = {ServiceType.number: PhoneNumber, ServiceType.proxy: ProxyProduct, ServiceType.rdp: RDPPlan}
+def _request(data) -> OrderRequest:
+    return OrderRequest(item_id=data.item_id, number_service=data.number_service, country=data.country, mode=data.mode,
+                        rental_days=data.rental_days, delivery=data.delivery)
 
 
 @router.get("/orders/quote", response_model=QuoteOut,
-            summary="Price breakdown for an item at the current rate: USD reference, KES price, fees, KES total")
-def quote(service_type: ServiceType, item_id: int, db: Session = Depends(get_db)):
-    item = db.get(CATALOGUE[service_type], item_id)
-    if item is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Item not found")
+            summary="Price breakdown at the current rate: USD reference, KES price, fees, KES total. "
+                    "Proxies/RDPs: item_id. Numbers: number_service + country + mode (+ rental_days).")
+def quote(service_type: ServiceType, item_id: int | None = None, number_service: str | None = None,
+          country: str | None = Query(None, min_length=2, max_length=2), mode: NumberMode | None = None,
+          rental_days: int | None = None, delivery: DeliveryMethod | None = None, db: Session = Depends(get_db)):
+    req = OrderRequest(item_id=item_id, number_service=number_service, country=country, mode=mode,
+                       rental_days=rental_days, delivery=delivery)
+    price, currency = get_handler(service_type).price(db, req)
     rate = pricing.current_rate(db)
-    q = pricing.quote(item.price, item.currency, rate)
+    q = pricing.quote(price, currency, rate)
     return QuoteOut(service_type=service_type, item_id=item_id, list_price=q.list_price, list_currency=q.list_currency,
                     price_usd=q.price_usd, price_kes=q.price_kes, fee_amount=q.fee_amount, fee_percent=float(rate.fee_percent),
                     fee_fixed=rate.fee_fixed, total=q.total, currency=pricing.SETTLEMENT, fx_rate=float(rate.usd_kes),
@@ -45,7 +50,7 @@ def quote(service_type: ServiceType, item_id: int, db: Session = Depends(get_db)
 @router.post("/orders", response_model=OrderOut, status_code=status.HTTP_201_CREATED,
              summary="Order a number, proxy or RDP plan (reserves it); optionally pay from wallet immediately")
 def create_order(data: OrderCreate, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
-    order = order_service.create_order(db, user, data.service_type, data.item_id)
+    order = order_service.create_order(db, user, data.service_type, _request(data))
     db.commit()
     if data.pay_now:
         try:

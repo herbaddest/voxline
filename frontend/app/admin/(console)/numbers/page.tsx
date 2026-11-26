@@ -7,9 +7,7 @@ import { Badge, Button, Checkbox, Container, EmptyState, ErrorText, Field, Input
 import { api, ApiError, qs } from "@/lib/api";
 import { CONNECTION_LABEL, NUMBER_TYPE_LABEL } from "@/lib/format";
 import { useApi } from "@/lib/use-api";
-import type { AdminNumber, ConnectionStatus, Country, NumberStatus, NumberType, Page, PriceCurrency } from "@/lib/types";
-import { PriceInput } from "@/components/admin/price-input";
-import { ListedPrice } from "@/components/price";
+import type { AdminNumber, ConnectionStatus, Country, NumberStatus, NumberType, Page } from "@/lib/types";
 
 type FormState = {
   number: string;
@@ -17,9 +15,6 @@ type FormState = {
   number_type: NumberType;
   sms_capable: boolean;
   voice_capable: boolean;
-  price: string; // major units in the form
-  currency: PriceCurrency;
-  billing_period_days: string;
   status: NumberStatus;
   connection_status: ConnectionStatus;
   provider: string;
@@ -28,7 +23,7 @@ type FormState = {
 };
 
 const empty: FormState = {
-  number: "", country_id: "", number_type: "mobile", sms_capable: true, voice_capable: false, price: "", currency: "KES", billing_period_days: "30",
+  number: "", country_id: "", number_type: "mobile", sms_capable: true, voice_capable: false,
   status: "available", connection_status: "not_connected", provider: "manual", provider_number_id: "", notes: "",
 };
 
@@ -37,7 +32,7 @@ function NumberForm({ countries, initial, onDone }: { countries: Country[]; init
     initial
       ? {
           number: initial.number, country_id: String(initial.country.id), number_type: initial.number_type, sms_capable: initial.sms_capable,
-          voice_capable: initial.voice_capable, price: String(initial.price / 100), currency: initial.currency, billing_period_days: initial.billing_period_days ? String(initial.billing_period_days) : "",
+          voice_capable: initial.voice_capable,
           status: initial.status, connection_status: initial.connection_status, provider: initial.provider, provider_number_id: initial.provider_number_id || "", notes: initial.notes || "",
         }
       : { ...empty, country_id: countries[0] ? String(countries[0].id) : "" },
@@ -54,7 +49,6 @@ function NumberForm({ countries, initial, onDone }: { countries: Country[]; init
     setError("");
     const body: Record<string, unknown> = {
       country_id: Number(f.country_id), number_type: f.number_type, sms_capable: f.sms_capable, voice_capable: f.voice_capable,
-      price: Math.round(Number(f.price) * 100), currency: f.currency, billing_period_days: f.billing_period_days ? Number(f.billing_period_days) : null,
       provider: f.provider || "manual", provider_number_id: f.provider_number_id || null, notes: f.notes || null,
     };
     if (!held) body.status = f.status;
@@ -80,12 +74,6 @@ function NumberForm({ countries, initial, onDone }: { countries: Country[]; init
             {countries.map((c) => <option key={c.id} value={c.id}>{c.name} ({c.dial_code}){c.is_active ? "" : " — inactive"}</option>)}
           </Select>
         </Field>
-        <Field label="Price" hint="KES is charged at the current rate">
-          <PriceInput amount={f.price} currency={f.currency} onAmount={(v) => set("price", v)} onCurrency={(v) => set("currency", v)} />
-        </Field>
-        <Field label="Billing period (days)" hint="Leave empty for no expiry.">
-          <Input type="number" min="1" max="3650" value={f.billing_period_days} onChange={(e) => set("billing_period_days", e.target.value)} />
-        </Field>
         <Field label="Type">
           <Select value={f.number_type} onChange={(e) => set("number_type", e.target.value as NumberType)}>
             {Object.entries(NUMBER_TYPE_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
@@ -104,6 +92,10 @@ function NumberForm({ countries, initial, onDone }: { countries: Country[]; init
         <Checkbox label="SMS capable" checked={f.sms_capable} onChange={(e) => set("sms_capable", e.target.checked)} />
         <Checkbox label="Voice capable" checked={f.voice_capable} onChange={(e) => set("voice_capable", e.target.checked)} />
       </div>
+      <p className="text-xs text-muted">
+        Numbers have no price of their own. Customers buy them per service (Number services page); a free line in the chosen country is
+        assigned, and voice-call codes need a voice-capable line.
+      </p>
       {initial?.status === "assigned" && (
         <Field label="Telecom connection" hint="Mark connected only when the line is genuinely live on a carrier. Customer features also require a configured provider.">
           <Select value={f.connection_status} onChange={(e) => set("connection_status", e.target.value as ConnectionStatus)}>
@@ -146,7 +138,7 @@ export default function AdminNumbersPage() {
 
   return (
     <Container className="py-8">
-      <PageHeader title="Numbers" description="Manage inventory, prices, countries and availability." action={<Button size="sm" onClick={() => setEditing("new")} disabled={!countries.data?.length}>Add number</Button>} />
+      <PageHeader title="Numbers" description="Lines in stock. Prices are set per service on the Number services page." action={<Button size="sm" onClick={() => setEditing("new")} disabled={!countries.data?.length}>Add number</Button>} />
       <div className="mb-3 grid gap-2 sm:grid-cols-[1fr_200px_180px]">
         <Input placeholder="Search digits" value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} />
         <Select value={countryId} onChange={(e) => { setCountryId(e.target.value); setPage(1); }}>
@@ -163,14 +155,13 @@ export default function AdminNumbersPage() {
         {list.loading && !list.data ? <Loading /> : list.data?.items.length === 0 ? <EmptyState title="No numbers found" /> : list.data && (
           <>
             <Table>
-              <thead><tr><Th>Number</Th><Th>Country</Th><Th>Type</Th><Th className="text-right">Price</Th><Th>Status</Th><Th>Owner</Th><Th>Source</Th><Th /></tr></thead>
+              <thead><tr><Th>Number</Th><Th>Country</Th><Th>Type</Th><Th>Status</Th><Th>Owner</Th><Th>Source</Th><Th /></tr></thead>
               <tbody>
                 {list.data.items.map((n) => (
                   <tr key={n.id}>
                     <Td className="font-mono text-[13px] whitespace-nowrap">{n.number}</Td>
                     <Td><span className="flex items-center gap-2 whitespace-nowrap"><IsoTag iso={n.country.iso_code} />{n.country.name}</span></Td>
                     <Td className="text-[13px]">{NUMBER_TYPE_LABEL[n.number_type]}<span className="block text-xs text-muted">{[n.sms_capable && "SMS", n.voice_capable && "Voice"].filter(Boolean).join(" · ")}</span></Td>
-                    <Td className="whitespace-nowrap"><ListedPrice p={n} /></Td>
                     <Td><div className="flex flex-col items-start gap-1"><NumberStatusBadge status={n.status} />{n.status === "assigned" && <ConnectionBadge status={n.connection_status} />}</div></Td>
                     <Td className="text-[13px] text-muted">{n.owner_email || "—"}</Td>
                     <Td>{n.is_seeded ? <Badge tone="warn">Seeded</Badge> : <span className="text-[13px] text-muted">{n.provider}</span>}</Td>

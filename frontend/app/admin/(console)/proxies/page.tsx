@@ -5,7 +5,7 @@ import { CommercialFields } from "@/components/admin/commercial-fields";
 import { ProductAdmin, commercialBody, commercialFields } from "@/components/admin/product-table";
 import { Button, ErrorText, Field, Input, Select } from "@/components/ui";
 import { api, ApiError } from "@/lib/api";
-import { AUTH_LABEL, IP_TYPE_LABEL, PROTOCOL_LABEL, ROTATION_LABEL, gb } from "@/lib/format";
+import { AUTH_LABEL, IP_TYPE_LABEL, IP_VERSION_LABEL, IPV6_NOTE, PROTOCOL_LABEL, ROTATION_LABEL, gb } from "@/lib/format";
 import type { AdminProxyProduct, Country } from "@/lib/types";
 
 function ProxyForm({ countries, initial, onDone }: { countries: Country[]; initial?: AdminProxyProduct; onDone: () => void }) {
@@ -14,6 +14,7 @@ function ProxyForm({ countries, initial, onDone }: { countries: Country[]; initi
     city: initial?.city || "",
     protocol: initial?.protocol || "http",
     ip_type: initial?.ip_type || "datacenter",
+    ip_version: initial?.ip_version || "ipv4",
     auth_method: initial?.auth_method || "user_pass",
     rotation: initial?.rotation || "static",
     bandwidth_gb: initial?.bandwidth_gb ? String(initial.bandwidth_gb) : "",
@@ -27,7 +28,7 @@ function ProxyForm({ countries, initial, onDone }: { countries: Country[]; initi
     setBusy(true);
     setError("");
     const body = {
-      ...commercialBody(f), city: f.city || null, protocol: f.protocol, ip_type: f.ip_type, auth_method: f.auth_method, rotation: f.rotation,
+      ...commercialBody(f), city: f.city || null, protocol: f.protocol, ip_type: f.ip_type, ip_version: f.ip_version, auth_method: f.auth_method, rotation: f.rotation,
       bandwidth_gb: f.bandwidth_gb ? Number(f.bandwidth_gb) : null,
     };
     try {
@@ -55,6 +56,11 @@ function ProxyForm({ countries, initial, onDone }: { countries: Country[]; initi
             {Object.entries(IP_TYPE_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
           </Select>
         </Field>
+        <Field label="IP version" hint={f.ip_version === "ipv4" ? "IPv4 minimum is $8.00" : undefined}>
+          <Select value={f.ip_version} onChange={(e) => set("ip_version", e.target.value)}>
+            {Object.entries(IP_VERSION_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+          </Select>
+        </Field>
         <Field label="Authentication">
           <Select value={f.auth_method} onChange={(e) => set("auth_method", e.target.value)}>
             {Object.entries(AUTH_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
@@ -67,6 +73,7 @@ function ProxyForm({ countries, initial, onDone }: { countries: Country[]; initi
         </Field>
         <Field label="Bandwidth (GB)" hint="Empty = unmetered"><Input type="number" min="1" value={f.bandwidth_gb} onChange={(e) => set("bandwidth_gb", e.target.value)} /></Field>
       </div>
+      {f.ip_version === "ipv6" && <p className="text-xs text-muted">Customers see: {IPV6_NOTE}</p>}
       <CommercialFields f={f} set={set} countries={countries} />
       <ErrorText>{error}</ErrorText>
       <div className="flex justify-end"><Button type="submit" loading={busy}>{initial ? "Save changes" : "Add product"}</Button></div>
@@ -84,7 +91,7 @@ export default function AdminProxiesPage() {
       columns="Specs"
       renderSpecs={(p) => (
         <>
-          {PROTOCOL_LABEL[p.protocol]} · {IP_TYPE_LABEL[p.ip_type]}
+          {PROTOCOL_LABEL[p.protocol]} · {IP_TYPE_LABEL[p.ip_type]} · {IP_VERSION_LABEL[p.ip_version]}
           <span className="block text-xs text-muted">{[p.city, ROTATION_LABEL[p.rotation], gb(p.bandwidth_gb)].filter(Boolean).join(" · ")}</span>
         </>
       )}

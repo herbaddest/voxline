@@ -13,7 +13,8 @@ export function RequireAuth({ children, admin = false }: { children: React.React
 
   useEffect(() => {
     if (loading) return;
-    if (!user) router.replace(`${admin ? "/admin/login" : "/login"}?next=${encodeURIComponent(pathname)}`);
+    // keep the query string (e.g. the country chosen for a number) so sign-in returns to the same place
+    if (!user) router.replace(`${admin ? "/admin/login" : "/login"}?next=${encodeURIComponent(pathname + window.location.search)}`);
     else if (admin && user.role !== "admin") router.replace("/");
   }, [loading, user, admin, router, pathname]);
 

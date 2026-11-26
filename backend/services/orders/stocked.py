@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session, joinedload
 from core.time import utcnow
 from models.base import ProductStatus, ServiceStatus
 from models.order import Order, OrderStatus
-from services.orders.base import ReservedItem, ServiceHandler
+from services.orders.base import OrderRequest, ReservedItem, ServiceHandler
 
 LIVE = (ServiceStatus.active, ServiceStatus.suspended)
 
@@ -44,7 +44,19 @@ class StockedProductHandler(ServiceHandler):
             raise HTTPException(status.HTTP_500_INTERNAL_SERVER_ERROR, "Order is missing its service record")
         return inst
 
-    def reserve(self, db: Session, user, item_id: int, reserved_until) -> ReservedItem:
+    def _require_item(self, req: OrderRequest) -> int:
+        if req.item_id is None:
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "item_id is required")
+        return req.item_id
+
+    def price(self, db: Session, req: OrderRequest) -> tuple[int, str]:
+        p = db.get(self.product_model, self._require_item(req))
+        if p is None:
+            raise HTTPException(status.HTTP_404_NOT_FOUND, "Item not found")
+        return p.price, p.currency
+
+    def reserve(self, db: Session, user, req: OrderRequest, reserved_until) -> ReservedItem:
+        item_id = self._require_item(req)
         P = self.product_model
         product = db.scalar(select(P).options(joinedload(P.country)).where(P.id == item_id).with_for_update(of=P))
         if product is None or product.status == ProductStatus.archived:

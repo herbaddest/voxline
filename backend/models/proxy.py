@@ -21,6 +21,11 @@ class ProxyIPType(str, enum.Enum):
     mobile = "mobile"
 
 
+class ProxyIPVersion(str, enum.Enum):
+    ipv4 = "ipv4"   # works everywhere
+    ipv6 = "ipv6"   # much cheaper; only sites with IPv6 support (roughly 40–50%)
+
+
 class ProxyAuthMethod(str, enum.Enum):
     user_pass = "user_pass"
     ip_whitelist = "ip_whitelist"
@@ -42,6 +47,7 @@ class ProxyProduct(TimestampMixin, Base):
     city: Mapped[str | None] = mapped_column(String(80))
     protocol: Mapped[ProxyProtocol] = mapped_column(str_enum(ProxyProtocol, "proxy_protocol"), nullable=False)
     ip_type: Mapped[ProxyIPType] = mapped_column(str_enum(ProxyIPType, "proxy_ip_type"), nullable=False)
+    ip_version: Mapped[ProxyIPVersion] = mapped_column(str_enum(ProxyIPVersion, "proxy_ip_version"), default=ProxyIPVersion.ipv4, nullable=False)
     auth_method: Mapped[ProxyAuthMethod] = mapped_column(str_enum(ProxyAuthMethod, "proxy_auth_method"), default=ProxyAuthMethod.user_pass, nullable=False)
     rotation: Mapped[ProxyRotation] = mapped_column(str_enum(ProxyRotation, "proxy_rotation"), default=ProxyRotation.static, nullable=False)
     bandwidth_gb: Mapped[int | None] = mapped_column(Integer)  # None = unmetered
@@ -86,6 +92,7 @@ class ProxyOrder(TimestampMixin, Base):
     city: Mapped[str | None] = mapped_column(String(80))
     protocol: Mapped[ProxyProtocol] = mapped_column(str_enum(ProxyProtocol, "proxy_order_protocol"), nullable=False)
     ip_type: Mapped[ProxyIPType] = mapped_column(str_enum(ProxyIPType, "proxy_order_ip_type"), nullable=False)
+    ip_version: Mapped[ProxyIPVersion] = mapped_column(str_enum(ProxyIPVersion, "proxy_order_ip_version"), default=ProxyIPVersion.ipv4, nullable=False)
     auth_method: Mapped[ProxyAuthMethod] = mapped_column(str_enum(ProxyAuthMethod, "proxy_order_auth"), nullable=False)
     rotation: Mapped[ProxyRotation] = mapped_column(str_enum(ProxyRotation, "proxy_order_rotation"), nullable=False)
     bandwidth_gb: Mapped[int | None] = mapped_column(Integer)

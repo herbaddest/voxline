@@ -6,7 +6,7 @@ owner-only `/credentials` endpoints in routes/my_services.py.
 """
 from sqlalchemy.orm import joinedload, selectinload
 
-from models.order import Order, ServiceType
+from models.order import Order, PaymentStatus, ServiceType
 from schemas.orders import AdminOrderOut, OrderOut
 from schemas.products import MyProxyOut, MyRDPOut, ProxyProductOut, RDPPlanOut
 from services import pricing
@@ -14,7 +14,8 @@ from services.catalog_common import stock_label
 
 
 def order_load_options(admin: bool = False) -> list:
-    opts = [selectinload(Order.events), joinedload(Order.proxy_order), joinedload(Order.rdp_order)]
+    opts = [selectinload(Order.events), joinedload(Order.proxy_order), joinedload(Order.rdp_order),
+            joinedload(Order.number_service), joinedload(Order.phone_number)]
     if admin:
         opts.append(joinedload(Order.user))
     return opts
@@ -34,6 +35,11 @@ def order_out(order: Order, admin: bool = False) -> OrderOut:
     inst = _instance(order)
     if order.service_type == ServiceType.number:
         out.item_id = out.service_id = order.phone_number_id
+        if order.number_service is not None:
+            out.number_service_name, out.number_service_slug = order.number_service.name, order.number_service.slug
+        # The line is shown only after payment (and always to administrators).
+        if order.phone_number is not None and (admin or order.payment_status != PaymentStatus.unpaid):
+            out.assigned_number = order.phone_number.number
     elif inst is not None:
         out.service_id = inst.id
         out.item_id = inst.proxy_product_id if order.service_type == ServiceType.proxy else inst.rdp_plan_id

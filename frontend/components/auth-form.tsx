@@ -5,29 +5,39 @@ import { useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { api, ApiError } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
-import { prettyNumber } from "@/lib/format";
-import type { PhoneNumber, ProxyProduct, RDPPlan, User } from "@/lib/types";
+import type { Money, NumberServiceDetail, ProxyProduct, RDPPlan, User } from "@/lib/types";
 import { LogoMark } from "./logo";
 import { Price } from "./price";
 import { Button, ErrorText, Field, Input, Panel, cx } from "./ui";
 
-type BuyingItem = { kind: string; name: string; usd: number; kes: number };
-const CHECKOUT_RE = /^\/checkout\/(number|proxy|rdp)\/(\d+)/;
-const ITEM_API = { number: "/api/numbers", proxy: "/api/proxies", rdp: "/api/rdps" } as const;
-const ITEM_KIND = { number: "Virtual number", proxy: "Proxy", rdp: "RDP server" } as const;
+type BuyingItem = { kind: string; name: string; usd: number; kes: number; from?: boolean };
+const CHECKOUT_RE = /^\/checkout\/(number|proxy|rdp)\/([a-z0-9-]+)(?:\?(.*))?$/;
+const ITEM_API = { proxy: "/api/proxies", rdp: "/api/rdps" } as const;
+const ITEM_KIND = { proxy: "Proxy", rdp: "RDP server" } as const;
 
-/** When the visitor came from a Buy button, load what they were buying so the sign-in step has context. */
+/** When the visitor came from a Buy / Select button, load what they were buying so the sign-in step has context. */
 function useBuyingItem(next: string): BuyingItem | null {
   const [item, setItem] = useState<BuyingItem | null>(null);
   useEffect(() => {
     const m = CHECKOUT_RE.exec(next);
     if (!m) return;
+    if (m[1] === "number") {
+      const iso = new URLSearchParams(m[3] || "").get("country")?.toUpperCase();
+      api<NumberServiceDetail>(`/api/number-services/${m[2]}`)
+        .then((svc) => {
+          const offer = svc.countries.find((c) => c.country.iso_code === iso);
+          const prices = offer ? [offer.activation, offer.rental_7d, offer.rental_30d].filter((p): p is Money => !!p) : [];
+          const low = prices.sort((a, b) => a.price_kes - b.price_kes)[0] ?? svc.from_price;
+          if (!low) return setItem(null);
+          setItem({ kind: "Virtual number", name: `${svc.name} number${offer ? ` · ${offer.country.name}` : ""}`, usd: low.price_usd, kes: low.price_kes, from: true });
+        })
+        .catch(() => setItem(null));
+      return;
+    }
+    if (!/^\d+$/.test(m[2])) return;
     const type = m[1] as keyof typeof ITEM_API;
-    api<PhoneNumber | ProxyProduct | RDPPlan>(`${ITEM_API[type]}/${m[2]}`)
-      .then((it) => {
-        const name = type === "number" ? `${prettyNumber((it as PhoneNumber).number, it.country.dial_code)} · ${it.country.name}` : (it as ProxyProduct).name;
-        setItem({ kind: ITEM_KIND[type], name, usd: it.price_usd, kes: it.price_kes });
-      })
+    api<ProxyProduct | RDPPlan>(`${ITEM_API[type]}/${m[2]}`)
+      .then((it) => setItem({ kind: ITEM_KIND[type], name: it.name, usd: it.price_usd, kes: it.price_kes }))
       .catch(() => setItem(null));
   }, [next]);
   return item;
@@ -86,7 +96,10 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
             <p className="text-xs text-muted">{buying.kind}</p>
             <p className="truncate text-sm font-medium">{buying.name}</p>
           </div>
-          <Price usd={buying.usd} kes={buying.kes} size="sm" align="right" />
+          <div className="flex items-center gap-1.5">
+            {buying.from && <span className="text-xs text-muted">from</span>}
+            <Price usd={buying.usd} kes={buying.kes} size="sm" align="right" />
+          </div>
         </div>
       )}
       <Panel>

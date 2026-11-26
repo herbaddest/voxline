@@ -12,8 +12,20 @@ from typing import Any
 
 from sqlalchemy.orm import Session
 
+from models.number_service import DeliveryMethod, NumberMode
 from models.order import Order, ServiceType
 from models.user import User
+
+
+@dataclass
+class OrderRequest:
+    """What the customer asked for. Catalogue products use `item_id`; numbers use service + country + mode."""
+    item_id: int | None = None
+    number_service: str | None = None   # service slug
+    country: str | None = None          # ISO code
+    mode: NumberMode | None = None
+    rental_days: int | None = None
+    delivery: DeliveryMethod | None = None
 
 
 @dataclass
@@ -34,8 +46,12 @@ class ServiceHandler(ABC):
     noun: str  # used in customer-facing messages: "number", "proxy", "RDP server"
 
     @abstractmethod
-    def reserve(self, db: Session, user: User, item_id: int, reserved_until: datetime) -> ReservedItem:
+    def reserve(self, db: Session, user: User, req: OrderRequest, reserved_until: datetime) -> ReservedItem:
         """Lock the catalogue item, verify availability and hold it. Raise HTTPException on failure."""
+
+    def price(self, db: Session, req: OrderRequest) -> tuple[int, str]:
+        """Current list price + currency for a quote, without reserving anything."""
+        raise NotImplementedError
 
     def attach(self, db: Session, order: Order, reserved: ReservedItem) -> None:
         """Create category-specific rows once the Order exists."""
@@ -62,6 +78,10 @@ class ServiceHandler(ABC):
     @abstractmethod
     def expire_ended_terms(self, db: Session) -> list[Order]:
         """Mark services whose term has ended; return their still-active orders so the engine can close them."""
+
+    def ended_activations(self, db: Session) -> list[tuple[Order, bool]]:
+        """Short single-use holds whose window has closed: (order, whether it was used). Unused ones are refunded."""
+        return []
 
     def service_id(self, order: Order) -> int | None:
         """ID of the service instance in My Services (for links)."""

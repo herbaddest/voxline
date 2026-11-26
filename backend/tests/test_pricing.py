@@ -36,10 +36,10 @@ def test_conversion_helpers():
 
 
 def test_catalogue_shows_both_currencies_and_sorts_by_value(client, usd_proxy):
-    nums = client.get("/api/numbers").json()["items"]
-    first = nums[0]
-    assert first["currency"] == "KES" and first["price_kes"] == first["price"]
-    assert first["price_usd"] == pricing.to_usd(first["price"], "KES", Decimal("129.90"))
+    wa = client.get("/api/number-services/whatsapp").json()
+    ke = next(c for c in wa["countries"] if c["country"]["iso_code"] == "KE")
+    assert ke["activation"]["currency"] == "USD" and ke["activation"]["price_usd"] == 500
+    assert ke["activation"]["price_kes"] == pricing.to_kes(500, "USD", Decimal("129.90"))
 
     items = client.get("/api/proxies", params={"sort": "price_asc"}).json()["items"]
     assert [i["name"] for i in items] == ["KES proxy", "USD proxy"]  # KES 400 < $3.85 (KES 500.12)

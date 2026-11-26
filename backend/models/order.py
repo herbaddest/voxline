@@ -8,6 +8,7 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from database import Base
 from models.base import TimestampMixin, str_enum
+from models.number_service import DeliveryMethod, NumberMode
 
 
 class ServiceType(str, enum.Enum):
@@ -71,6 +72,13 @@ class Order(TimestampMixin, Base):
     pricing_rate_id: Mapped[int | None] = mapped_column(ForeignKey("pricing_rates.id", ondelete="SET NULL"))
     billing_period_days: Mapped[int | None] = mapped_column(Integer)
 
+    # Numbers only: what the number is for and how codes are delivered.
+    number_service_id: Mapped[int | None] = mapped_column(ForeignKey("number_services.id", ondelete="SET NULL"), index=True)
+    number_mode: Mapped[NumberMode | None] = mapped_column(str_enum(NumberMode, "number_mode"))
+    delivery_method: Mapped[DeliveryMethod | None] = mapped_column(str_enum(DeliveryMethod, "delivery_method"))
+    activated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    activation_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), index=True)
+
     status: Mapped[OrderStatus] = mapped_column(str_enum(OrderStatus, "order_status"), default=OrderStatus.pending, nullable=False, index=True)
     payment_status: Mapped[PaymentStatus] = mapped_column(str_enum(PaymentStatus, "payment_status"), default=PaymentStatus.unpaid, nullable=False)
     payment_method: Mapped[str] = mapped_column(String(32), default="wallet", nullable=False)
@@ -81,6 +89,7 @@ class Order(TimestampMixin, Base):
 
     user = relationship("User", back_populates="orders", foreign_keys=[user_id])
     phone_number = relationship("PhoneNumber")
+    number_service = relationship("NumberService")
     proxy_order = relationship("ProxyOrder", back_populates="order", uselist=False)
     rdp_order = relationship("RDPOrder", back_populates="order", uselist=False)
     events = relationship("OrderEvent", back_populates="order", order_by="OrderEvent.id", cascade="all, delete-orphan")

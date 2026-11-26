@@ -12,6 +12,7 @@ const LINKS = [
   ["/admin", "Overview"],
   ["/admin/orders", "Orders"],
   ["/admin/numbers", "Numbers"],
+  ["/admin/number-services", "Number services"],
   ["/admin/proxies", "Proxies"],
   ["/admin/rdps", "RDP plans"],
   ["/admin/pricing", "Pricing"],

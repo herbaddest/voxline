@@ -2,6 +2,8 @@
 
 * Seeded numbers are marked `is_seeded=True` and `provider="seed"`. They are NOT real telecom lines
   and are never connected.
+* Number services (WhatsApp, Telegram, … and General use) with a default price per service and higher
+  prices in a few countries are marked `is_seeded=True`.
 * Seeded proxy products and RDP plans are marked `is_seeded=True`. They are example listings with
   manual fulfilment; no upstream stock or servers exist behind them.
 
@@ -21,7 +23,8 @@ from core.config import settings
 from database import SessionLocal
 from models.number import Country, NumberStatus, NumberType, PhoneNumber
 from models.order import Order
-from models.proxy import ProxyAuthMethod, ProxyIPType, ProxyOrder, ProxyProduct, ProxyProtocol, ProxyRotation
+from models.number_service import NumberService, NumberServicePrice
+from models.proxy import ProxyAuthMethod, ProxyIPType, ProxyIPVersion, ProxyOrder, ProxyProduct, ProxyProtocol, ProxyRotation
 from models.rdp import OSFamily, RDPOrder, RDPPlan
 
 COUNTRIES = [
@@ -30,45 +33,73 @@ COUNTRIES = [
     ("Netherlands", "NL", "+31"), ("Uganda", "UG", "+256"), ("Tanzania", "TZ", "+255"), ("Rwanda", "RW", "+250"),
 ]
 
-# (number, iso, type, sms, voice, price_major, period_days)
+# (number, iso, type, sms, voice). Each line can serve every service once.
 NUMBERS = [
-    ("+254711204518", "KE", "mobile", True, True, 650, 30),
-    ("+254722381940", "KE", "mobile", True, False, 500, 30),
-    ("+254733602117", "KE", "mobile", True, True, 650, 30),
-    ("+254203418820", "KE", "local", False, True, 900, 30),
-    ("+2348031245560", "NG", "mobile", True, False, 700, 30),
-    ("+2349064418823", "NG", "mobile", True, True, 850, 30),
-    ("+233244813025", "GH", "mobile", True, False, 700, 30),
-    ("+27821457736", "ZA", "mobile", True, True, 950, 30),
-    ("+447700184239", "GB", "mobile", True, True, 1200, 30),
-    ("+447700562018", "GB", "mobile", True, False, 1100, 30),
-    ("+442038085512", "GB", "local", False, True, 1400, 30),
-    ("+12025550184", "US", "local", True, True, 1000, 30),
-    ("+13125550142", "US", "local", True, True, 1000, 30),
-    ("+18885550123", "US", "toll_free", True, True, 1800, 30),
-    ("+14165550199", "CA", "local", True, True, 1100, 30),
-    ("+4915112345678", "DE", "mobile", True, False, 1300, 30),
-    ("+31612345078", "NL", "mobile", True, False, 1300, 30),
-    ("+256772104455", "UG", "mobile", True, False, 600, 30),
-    ("+255754210983", "TZ", "mobile", True, False, 600, 30),
+    ("+254711204518", "KE", "mobile", True, True),
+    ("+254722381940", "KE", "mobile", True, False),
+    ("+254733602117", "KE", "mobile", True, True),
+    ("+254203418820", "KE", "local", False, True),
+    ("+2348031245560", "NG", "mobile", True, False),
+    ("+2349064418823", "NG", "mobile", True, True),
+    ("+233244813025", "GH", "mobile", True, False),
+    ("+27821457736", "ZA", "mobile", True, True),
+    ("+447700184239", "GB", "mobile", True, True),
+    ("+447700562018", "GB", "mobile", True, False),
+    ("+442038085512", "GB", "local", False, True),
+    ("+12025550184", "US", "local", True, True),
+    ("+13125550142", "US", "local", True, True),
+    ("+18885550123", "US", "toll_free", True, True),
+    ("+14165550199", "CA", "local", True, True),
+    ("+4915112345678", "DE", "mobile", True, False),
+    ("+31612345078", "NL", "mobile", True, False),
+    ("+256772104455", "UG", "mobile", True, False),
+    ("+255754210983", "TZ", "mobile", True, False),
+    ("+254745118302", "KE", "mobile", True, True),
+    ("+254757220914", "KE", "mobile", True, False),
+    ("+2348129904417", "NG", "mobile", True, True),
+    ("+447700930441", "GB", "mobile", True, True),
+    ("+12135550177", "US", "local", True, True),
 ]
 
 SEED_NOTE = "Seeded development listing: fulfilled manually, no upstream stock behind it."
 
-# Proxies and RDP plans are priced in USD (KES is derived at the current rate); numbers are priced in KES.
-# (name, iso, city, protocol, ip_type, auth, rotation, bandwidth_gb, days, price_usd, stock)
+# Number services. Prices are USD minor units: (activation, 7-day rental, 30-day rental).
+# General use ≥ $10, other services ≥ $5 (MIN_GENERAL_NUMBER_USD / MIN_SERVICE_NUMBER_USD).
+# (slug, name, is_general, keywords, description, default prices, prices in PREMIUM countries)
+PREMIUM = ("US", "GB", "CA", "DE", "NL")
+SERVICES = [
+    ("general", "General use", True, None, "Receives codes and messages from any sender.", (1000, 1800, 4500), (1250, 2200, 5500)),
+    ("whatsapp", "WhatsApp", False, "whatsapp", None, (500, 950, 2400), (650, 1200, 3000)),
+    ("telegram", "Telegram", False, "telegram", None, (550, 1000, 2600), (700, 1300, 3200)),
+    ("facebook", "Facebook", False, "facebook,fb-", None, (500, 850, 2100), (600, 1050, 2600)),
+    ("instagram", "Instagram", False, "instagram", None, (500, 850, 2100), (600, 1050, 2600)),
+    ("tiktok", "TikTok", False, "tiktok", None, (500, 800, 1900), (600, 1000, 2400)),
+    ("google", "Google", False, "google", "Gmail, YouTube and other Google accounts.", (500, 900, 2200), (650, 1100, 2800)),
+    ("x", "X (Twitter)", False, "twitter,x.com", None, (500, 800, 1900), (600, 1000, 2400)),
+]
+# Countries where a service is not sold (demonstrates an inactive country override).
+NOT_SOLD = {("whatsapp", "RW")}
+
+# Proxies and RDP plans are priced in USD (KES is derived at the current rate).
+# IPv4 proxies start at $8 (MIN_IPV4_PROXY_USD). IPv6 is sold per IP and costs far less, but only works on
+# sites that support IPv6 (roughly half; not Google search or YouTube).
+# (name, iso, city, protocol, ip_type, ip_version, auth, rotation, bandwidth_gb, days, price_usd, stock)
 PROXIES = [
-    ("Nairobi Datacenter HTTP", "KE", "Nairobi", "http", "datacenter", "user_pass", "static", None, 30, "3.50", 25),
-    ("Nairobi Datacenter SOCKS5", "KE", "Nairobi", "socks5", "datacenter", "both", "static", None, 30, "4.25", 15),
-    ("Kenya Residential Rotating", "KE", None, "https", "residential", "user_pass", "rotating", 5, 30, "13.90", 10),
-    ("Lagos ISP Static", "NG", "Lagos", "http", "isp", "both", "static", 50, 30, "11.50", 8),
-    ("Johannesburg Datacenter", "ZA", "Johannesburg", "https", "datacenter", "user_pass", "static", None, 30, "4.60", 20),
-    ("London Datacenter HTTPS", "GB", "London", "https", "datacenter", "user_pass", "static", None, 30, "5.40", 30),
-    ("UK Residential Rotating", "GB", None, "socks5", "residential", "user_pass", "rotating", 10, 30, "24.60", 6),
-    ("New York ISP Static", "US", "New York", "http", "isp", "both", "static", 100, 30, "14.60", 12),
-    ("US Mobile 4G", "US", None, "socks5", "mobile", "user_pass", "rotating", 5, 7, "19.25", 3),
-    ("Frankfurt Datacenter SOCKS5", "DE", "Frankfurt", "socks5", "datacenter", "ip_whitelist", "static", None, 30, "5.00", 20),
-    ("Amsterdam Datacenter HTTP", "NL", "Amsterdam", "http", "datacenter", "user_pass", "static", None, 90, "13.10", None),
+    ("Nairobi Datacenter HTTP", "KE", "Nairobi", "http", "datacenter", "ipv4", "user_pass", "static", None, 30, "8.00", 25),
+    ("Nairobi Datacenter SOCKS5", "KE", "Nairobi", "socks5", "datacenter", "ipv4", "both", "static", None, 30, "8.50", 15),
+    ("Kenya Residential Rotating", "KE", None, "https", "residential", "ipv4", "user_pass", "rotating", 5, 30, "13.90", 10),
+    ("Lagos ISP Static", "NG", "Lagos", "http", "isp", "ipv4", "both", "static", 50, 30, "11.50", 8),
+    ("Johannesburg Datacenter", "ZA", "Johannesburg", "https", "datacenter", "ipv4", "user_pass", "static", None, 30, "8.40", 20),
+    ("London Datacenter HTTPS", "GB", "London", "https", "datacenter", "ipv4", "user_pass", "static", None, 30, "8.90", 30),
+    ("UK Residential Rotating", "GB", None, "socks5", "residential", "ipv4", "user_pass", "rotating", 10, 30, "24.60", 6),
+    ("New York ISP Static", "US", "New York", "http", "isp", "ipv4", "both", "static", 100, 30, "14.60", 12),
+    ("US Mobile 4G", "US", None, "socks5", "mobile", "ipv4", "user_pass", "rotating", 5, 7, "19.25", 3),
+    ("Frankfurt Datacenter SOCKS5", "DE", "Frankfurt", "socks5", "datacenter", "ipv4", "ip_whitelist", "static", None, 30, "8.60", 20),
+    ("Amsterdam Datacenter HTTP", "NL", "Amsterdam", "http", "datacenter", "ipv4", "user_pass", "static", None, 90, "22.50", None),
+    ("Frankfurt IPv6 Datacenter", "DE", "Frankfurt", "socks5", "datacenter", "ipv6", "user_pass", "static", None, 30, "1.20", 200),
+    ("Amsterdam IPv6 Datacenter", "NL", "Amsterdam", "http", "datacenter", "ipv6", "user_pass", "static", None, 30, "1.20", 200),
+    ("London IPv6 Datacenter", "GB", "London", "https", "datacenter", "ipv6", "user_pass", "static", None, 30, "1.40", 150),
+    ("New York IPv6 Datacenter", "US", "New York", "http", "datacenter", "ipv6", "both", "static", None, 30, "1.40", 150),
 ]
 
 # (name, iso, location, os_family, os_name, cpu, ram, storage, storage_type, bandwidth_gb, admin, days, price_usd, stock)
@@ -96,24 +127,54 @@ def seed() -> None:
                 db.flush()
             by_iso[iso] = c
         added = 0
-        for num, iso, ntype, sms, voice, price, days in NUMBERS:
+        for num, iso, ntype, sms, voice in NUMBERS:
             if db.scalar(select(PhoneNumber.id).where(PhoneNumber.number == num)):
                 continue
+            # Lines carry no price: numbers are priced per service (number_service_prices).
             db.add(PhoneNumber(
                 number=num, country_id=by_iso[iso].id, number_type=NumberType(ntype), sms_capable=sms, voice_capable=voice,
-                price=price * 100, currency=settings.CURRENCY, billing_period_days=days, status=NumberStatus.available,
-                provider="seed", is_seeded=True, notes="Seeded development inventory — not a real line.",
+                status=NumberStatus.available, provider="seed", is_seeded=True,
+                notes="Seeded development inventory — not a real line.",
             ))
             added += 1
-        proxies_added = 0
-        for name, iso, city, proto, ip_type, auth, rot, bw, days, price, stock in PROXIES:
-            if db.scalar(select(ProxyProduct.id).where(ProxyProduct.name == name, ProxyProduct.country_id == by_iso[iso].id)):
+        services_added = 0
+        for sort, (slug, name, general, keywords, desc, base, premium) in enumerate(SERVICES):
+            svc = db.scalar(select(NumberService).where(NumberService.slug == slug))
+            if svc is None:
+                svc = NumberService(slug=slug, name=name, is_general=general, match_keywords=keywords, description=desc,
+                                    sort_order=sort * 10, is_seeded=True)
+                db.add(svc)
+                db.flush()
+                services_added += 1
+            existing = {r.country_id for r in db.scalars(select(NumberServicePrice).where(NumberServicePrice.service_id == svc.id))}
+            if None not in existing:
+                db.add(NumberServicePrice(service_id=svc.id, country_id=None, currency="USD", activation_price=base[0],
+                                          rental_7d_price=base[1], rental_30d_price=base[2]))
+            for iso in PREMIUM:
+                if by_iso[iso].id not in existing:
+                    # 7-day rentals are left empty so they fall back to the default price.
+                    db.add(NumberServicePrice(service_id=svc.id, country_id=by_iso[iso].id, currency="USD",
+                                              activation_price=premium[0], rental_30d_price=premium[2]))
+            for s_slug, iso in NOT_SOLD:
+                if s_slug == slug and by_iso[iso].id not in existing:
+                    db.add(NumberServicePrice(service_id=svc.id, country_id=by_iso[iso].id, currency="USD", is_active=False))
+        proxies_added = proxies_synced = 0
+        for name, iso, city, proto, ip_type, ip_ver, auth, rot, bw, days, price, stock in PROXIES:
+            cents = int(Decimal(price) * 100)
+            existing = db.scalar(select(ProxyProduct).where(ProxyProduct.name == name, ProxyProduct.country_id == by_iso[iso].id))
+            if existing is not None:
+                # Seeded listings follow the seed table (v6 raised IPv4 to $8+ and added IP versions).
+                if existing.is_seeded and (existing.price, existing.currency, existing.ip_version.value) != (cents, "USD", ip_ver):
+                    existing.price, existing.currency, existing.ip_version = cents, "USD", ProxyIPVersion(ip_ver)
+                    proxies_synced += 1
                 continue
             db.add(ProxyProduct(
                 name=name, country_id=by_iso[iso].id, city=city, protocol=ProxyProtocol(proto), ip_type=ProxyIPType(ip_type),
-                auth_method=ProxyAuthMethod(auth), rotation=ProxyRotation(rot), bandwidth_gb=bw, duration_days=days,
-                price=int(Decimal(price) * 100), currency="USD", stock=stock, provider="manual", is_seeded=True, notes=SEED_NOTE,
-                description="1 dedicated IP" if rot == "static" else "Rotating pool, new IP per request or session",
+                ip_version=ProxyIPVersion(ip_ver), auth_method=ProxyAuthMethod(auth), rotation=ProxyRotation(rot),
+                bandwidth_gb=bw, duration_days=days, price=cents, currency="USD", stock=stock, provider="manual",
+                is_seeded=True, notes=SEED_NOTE,
+                description=("1 dedicated IPv6 address. Works only on sites that support IPv6." if ip_ver == "ipv6"
+                             else "1 dedicated IP" if rot == "static" else "Rotating pool, new IP per request or session"),
             ))
             proxies_added += 1
         rdps_added = 0
@@ -127,7 +188,8 @@ def seed() -> None:
             ))
             rdps_added += 1
         db.commit()
-        print(f"Countries: {len(by_iso)}  |  seeded numbers added: {added}  |  proxy products: {proxies_added}  |  RDP plans: {rdps_added}")
+        print(f"Countries: {len(by_iso)}  |  seeded numbers added: {added}  |  number services: {services_added}  |  "
+              f"proxy products: {proxies_added} (repriced {proxies_synced})  |  RDP plans: {rdps_added}")
     finally:
         db.close()
 
@@ -140,8 +202,12 @@ def purge() -> None:
         p = db.execute(delete(ProxyProduct).where(ProxyProduct.is_seeded.is_(True),
                                                   ProxyProduct.id.notin_(select(ProxyOrder.proxy_product_id)))).rowcount
         r = db.execute(delete(RDPPlan).where(RDPPlan.is_seeded.is_(True), RDPPlan.id.notin_(select(RDPOrder.rdp_plan_id)))).rowcount
+        s = db.execute(delete(NumberService).where(
+            NumberService.is_seeded.is_(True),
+            NumberService.id.notin_(select(Order.number_service_id).where(Order.number_service_id.is_not(None))))).rowcount
         db.commit()
-        print(f"Deleted {n} numbers, {p} proxy products and {r} RDP plans (seeded rows with orders were kept; archive them in Admin).")
+        print(f"Deleted {n} numbers, {p} proxy products, {r} RDP plans and {s} number services "
+              "(seeded rows with orders were kept; archive or deactivate them in Admin).")
     finally:
         db.close()
 

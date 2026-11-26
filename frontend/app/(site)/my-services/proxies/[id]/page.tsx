@@ -7,7 +7,7 @@ import { CredentialReveal, SecretRow } from "@/components/services/credentials";
 import { ServiceStatusBadge } from "@/components/status";
 import { Button, Container, Dl, ErrorText, IsoTag, Loading, Notice, Panel, PanelHeader, Textarea } from "@/components/ui";
 import { api, ApiError } from "@/lib/api";
-import { AUTH_LABEL, IP_TYPE_LABEL, PROTOCOL_LABEL, ROTATION_LABEL, date, dateTime, duration, gb } from "@/lib/format";
+import { AUTH_LABEL, IP_TYPE_LABEL, IP_VERSION_LABEL, IPV6_NOTE, PROTOCOL_LABEL, ROTATION_LABEL, date, dateTime, duration, gb } from "@/lib/format";
 import { useApi } from "@/lib/use-api";
 import type { MyProxy, ProxyCredentials } from "@/lib/types";
 import { Price } from "@/components/price";
@@ -94,6 +94,7 @@ function ProxyDetail({ id }: { id: string }) {
               )}
             </div>
           </Panel>
+          {p.ip_version === "ipv6" && <Notice tone="warn" title="IPv6 compatibility">{IPV6_NOTE}</Notice>}
           {p.auth_method !== "user_pass" && <AllowedIPs proxy={p} onSaved={setData} />}
         </div>
         <Panel className="h-fit">
@@ -101,7 +102,7 @@ function ProxyDetail({ id }: { id: string }) {
             items={[
               ["Location", [p.city, p.country_name].filter(Boolean).join(", ")],
               ["Protocol", PROTOCOL_LABEL[p.protocol]],
-              ["IP type", IP_TYPE_LABEL[p.ip_type]],
+              ["IP type", `${IP_TYPE_LABEL[p.ip_type]} · ${IP_VERSION_LABEL[p.ip_version]}`],
               ["Rotation", ROTATION_LABEL[p.rotation]],
               ["Authentication", AUTH_LABEL[p.auth_method]],
               ["Bandwidth", gb(p.bandwidth_gb)],

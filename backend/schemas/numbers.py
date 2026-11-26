@@ -46,9 +46,9 @@ class PublicNumberOut(ORMModel):
     number_type: NumberType
     sms_capable: bool
     voice_capable: bool
-    price: int
-    currency: str
-    price_usd: int = 0   # derived by services/pricing.py
+    price: int | None = None        # legacy per-line price (v1–v5); numbers are now priced per service
+    currency: str | None = None
+    price_usd: int = 0
     price_kes: int = 0
     billing_period_days: int | None
     status: NumberStatus
@@ -74,6 +74,12 @@ class MyNumberOut(ORMModel):
     paid_usd: int | None = None      # from the order's pricing snapshot
     paid_amount: int | None = None   # KES charged
     paid_currency: str | None = None
+    number_service: str | None = None          # e.g. "WhatsApp"
+    number_service_general: bool | None = None
+    number_mode: str | None = None             # activation | rental
+    delivery_method: str | None = None         # sms | voice
+    activation_expires_at: datetime | None = None
+    telecom_connected: bool = False
 
 
 class AdminNumberOut(PublicNumberOut):
@@ -99,9 +105,6 @@ class NumberCreate(BaseModel):
     number_type: NumberType = NumberType.mobile
     sms_capable: bool = True
     voice_capable: bool = False
-    price: int = Field(gt=0, description="Minor units (e.g. cents)")
-    currency: Literal["USD", "KES"] = Field(default="KES", description="Pricing currency of `price` (USD or KES)")
-    billing_period_days: int | None = Field(default=30, ge=1, le=3650)
     status: NumberStatus = NumberStatus.available
     provider: str = Field(default="manual", max_length=40)
     provider_number_id: str | None = Field(default=None, max_length=120)
@@ -118,9 +121,6 @@ class NumberUpdate(BaseModel):
     number_type: NumberType | None = None
     sms_capable: bool | None = None
     voice_capable: bool | None = None
-    price: int | None = Field(default=None, gt=0)
-    currency: Literal["USD", "KES"] | None = None
-    billing_period_days: int | None = Field(default=None, ge=1, le=3650)
     status: NumberStatus | None = None
     connection_status: ConnectionStatus | None = None
     provider: str | None = Field(default=None, max_length=40)

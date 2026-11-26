@@ -2,12 +2,10 @@ import hashlib
 import hmac
 import json
 
-from tests.conftest import _client, credit_wallet, register
+from services import pricing
+from decimal import Decimal
 
-
-def number_id(c, number):
-    items = c.get("/api/numbers?page_size=100").json()["items"]
-    return next(i["id"] for i in items if i["number"] == number)
+from tests.conftest import _client, admin_number, admin_order_id, credit_wallet, order_number, register
 
 
 # ---------------------------------------------------------------- auth
@@ -50,16 +48,13 @@ def test_password_change_invalidates_old_tokens(client):
 
 
 # ---------------------------------------------------------------- numbers
-def test_catalogue_filters(client):
-    data = client.get("/api/numbers").json()
-    assert data["total"] == 3  # inactive number hidden
-    assert client.get("/api/numbers?country=GB").json()["total"] == 1
-    assert client.get("/api/numbers?q=kenya").json()["total"] == 2
+def test_countries_and_service_catalogue(client):
     countries = client.get("/api/countries?with_stock=true").json()
-    assert {c["iso_code"]: c["available_count"] for c in countries} == {"KE": 2, "GB": 1}
-    first = data["items"][0]
-    assert first["connection_status"] == "not_connected"
-    assert "owner_id" not in first and "notes" not in first
+    assert {c["iso_code"]: c["available_count"] for c in countries} == {"KE": 2, "GB": 1}  # inactive line hidden
+    services = {s["slug"]: s for s in client.get("/api/number-services").json()}
+    assert list(services)[0] == "general"  # general use is listed first
+    assert services["whatsapp"]["from_price"]["price_usd"] == 500 and services["general"]["from_price"]["price_usd"] == 1000
+    assert client.get("/api/numbers").status_code == 404  # individual lines are no longer listed publicly
 
 
 # ---------------------------------------------------------------- payments
@@ -118,31 +113,38 @@ def test_cannot_verify_other_users_transaction(user_client, paystack):
 
 
 # ---------------------------------------------------------------- orders & progress
-def test_order_with_insufficient_funds_stays_pending(user_client):
-    nid = number_id(user_client, "+254711000001")
-    r = user_client.post("/api/orders", json={"service_type": "number", "item_id": nid})
-    assert r.status_code == 201
+def test_order_with_insufficient_funds_stays_pending(user_client, admin_client):
+    r = order_number(user_client)
+    assert r.status_code == 201, r.text
     o = r.json()
     assert o["status"] == "pending" and o["payment_status"] == "unpaid"
-    assert user_client.get(f"/api/numbers/{nid}").json()["status"] == "reserved"
-    # someone else cannot take it
+    assert o["item_label"] == "WhatsApp number" and o["number_mode"] == "activation" and o["delivery_method"] == "sms"
+    assert o["assigned_number"] is None  # the line is revealed only after payment
+    assert admin_number(admin_client, "+254711000001")["status"] == "reserved"
+    # another customer gets the other Kenyan line, a third finds none free
     other = _client()
     register(other, email="bob@example.com", name="Bob")
-    assert other.post("/api/orders", json={"service_type": "number", "item_id": nid}).status_code == 409
-    # cancel releases it
+    assert order_number(other).status_code == 201
+    assert admin_number(admin_client, "+254711000002")["status"] == "reserved"
+    third = _client()
+    register(third, email="cy@example.com", name="Cy")
+    assert order_number(third).status_code == 409
+    # cancel releases the line
     assert user_client.post(f"/api/orders/{o['reference']}/cancel").json()["status"] == "cancelled"
-    assert user_client.get(f"/api/numbers/{nid}").json()["status"] == "available"
+    assert admin_number(admin_client, "+254711000001")["status"] == "available"
 
 
 def test_full_order_lifecycle(user_client, admin_client, paystack):
-    credit_wallet(user_client, paystack, 1000)
-    nid = number_id(user_client, "+254711000001")
-    o = user_client.post("/api/orders", json={"service_type": "number", "item_id": nid}).json()
+    credit_wallet(user_client, paystack, 5000)
+    o = order_number(user_client, mode="rental", rental_days=30).json()
     assert o["status"] == "payment_confirmed" and o["payment_status"] == "paid"
-    assert user_client.get("/api/wallet").json()["balance"] == 50000
+    assert o["assigned_number"] == "+254711000001" and o["billing_period_days"] == 30
+    assert o["price_usd"] == 2400 and o["list_currency"] == "USD"
+    expected = pricing.to_kes(2400, "USD", Decimal("129.90"))
+    assert o["amount"] == expected
+    assert user_client.get("/api/wallet").json()["balance"] == 500000 - expected
 
-    admin_orders = admin_client.get("/api/admin/orders").json()["items"]
-    oid = admin_orders[0]["id"]
+    oid = admin_order_id(admin_client, o["reference"])
     # admin cannot jump to completed or fake payment confirmation
     assert admin_client.patch(f"/api/admin/orders/{oid}/status", json={"status": "completed"}).status_code == 409
     assert admin_client.patch(f"/api/admin/orders/{oid}/status", json={"status": "processing"}).status_code == 200
@@ -151,8 +153,10 @@ def test_full_order_lifecycle(user_client, admin_client, paystack):
 
     mine = user_client.get("/api/my-numbers").json()
     assert len(mine) == 1 and mine[0]["number"] == "+254711000001"
-    assert mine[0]["expires_at"] is not None
+    assert mine[0]["number_service"] == "WhatsApp" and mine[0]["number_mode"] == "rental"
+    assert mine[0]["expires_at"] is not None and mine[0]["telecom_connected"] is False
     assert mine[0]["can_receive_sms"] is False  # not connected to any provider
+    nid = mine[0]["id"]
     feats = user_client.get(f"/api/my-numbers/{nid}/features").json()
     assert feats["sms"]["available"] is False and "provider" in feats["sms"]["reason"]
     assert user_client.get(f"/api/my-numbers/{nid}/messages").status_code == 503
@@ -164,18 +168,17 @@ def test_full_order_lifecycle(user_client, admin_client, paystack):
 
 def test_cancel_paid_order_refunds(user_client, admin_client, paystack):
     credit_wallet(user_client, paystack, 1000)
-    nid = number_id(user_client, "+254711000002")
-    user_client.post("/api/orders", json={"service_type": "number", "item_id": nid})
-    oid = admin_client.get("/api/admin/orders").json()["items"][0]["id"]
-    r = admin_client.patch(f"/api/admin/orders/{oid}/status", json={"status": "failed", "note": "Carrier rejected"})
+    o = order_number(user_client).json()
+    assert o["payment_status"] == "paid"
+    r = admin_client.patch(f"/api/admin/orders/{admin_order_id(admin_client, o['reference'])}/status",
+                           json={"status": "failed", "note": "Carrier rejected"})
     assert r.json()["payment_status"] == "refunded"
     assert user_client.get("/api/wallet").json()["balance"] == 100000
-    assert user_client.get(f"/api/numbers/{nid}").json()["status"] == "available"
+    assert admin_number(admin_client, o["assigned_number"])["status"] == "available"
 
 
 def test_users_cannot_see_each_others_orders(user_client):
-    nid = number_id(user_client, "+447700000001")
-    ref = user_client.post("/api/orders", json={"service_type": "number", "item_id": nid}).json()["reference"]
+    ref = order_number(user_client, country="GB").json()["reference"]
     other = _client()
     register(other, email="bob@example.com", name="Bob")
     assert other.get(f"/api/progress/{ref}").status_code == 404
@@ -192,12 +195,12 @@ def test_admin_requires_role(user_client):
 def test_admin_number_crud(admin_client):
     countries = admin_client.get("/api/admin/countries").json()
     ke = next(c for c in countries if c["iso_code"] == "KE")
-    r = admin_client.post("/api/admin/numbers", json={"number": "+254 799 123 456", "country_id": ke["id"], "price": 45000})
+    r = admin_client.post("/api/admin/numbers", json={"number": "+254 799 123 456", "country_id": ke["id"], "voice_capable": True})
     assert r.status_code == 201, r.text
     n = r.json()
-    assert n["number"] == "+254799123456" and n["provider"] == "manual"
-    assert admin_client.post("/api/admin/numbers", json={"number": "+447700111222", "country_id": ke["id"], "price": 1}).status_code == 422
-    assert admin_client.patch(f"/api/admin/numbers/{n['id']}", json={"price": 55000, "status": "inactive"}).json()["price"] == 55000
+    assert n["number"] == "+254799123456" and n["provider"] == "manual" and n["price"] is None
+    assert admin_client.post("/api/admin/numbers", json={"number": "+447700111222", "country_id": ke["id"]}).status_code == 422
+    assert admin_client.patch(f"/api/admin/numbers/{n['id']}", json={"status": "inactive"}).json()["status"] == "inactive"
     assert admin_client.patch(f"/api/admin/numbers/{n['id']}", json={"status": "assigned"}).status_code == 422
     assert admin_client.delete(f"/api/admin/numbers/{n['id']}").status_code == 200
 

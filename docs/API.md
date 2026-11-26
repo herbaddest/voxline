@@ -46,18 +46,19 @@ In development these are available at `http://localhost:8000/api/docs` and also 
 | POST | `/api/account/notifications/read-all` | Marks all notifications as read. |
 
 ### Numbers (public)
+Numbers are sold per service and country. Individual lines are not listed; `/api/numbers` was removed in v6.
+
 | Method | Path | Description |
 |---|---|---|
 | GET | `/api/countries` | Active countries with an `available_count`. Add `with_stock=true` to hide empty ones. |
-| GET | `/api/numbers` | Filters: `country` (ISO), `q` (country name or digits), `number_type`, `available_only`, `sort` (`price_asc`, `price_desc`, `newest`, `number`). |
-| GET | `/api/numbers/featured` | A spread of available numbers across countries (used on the homepage). |
-| GET | `/api/numbers/{id}` | A single listed number (available or reserved). |
+| GET | `/api/number-services` | Listed services `{slug, name, is_general, description, from_price, countries_in_stock}`. `from_price` is the cheapest option in a country with stock (`{price, currency, price_usd, price_kes}`). |
+| GET | `/api/number-services/{slug}` | The service plus `activation_minutes`, `rental_terms` (`[7, 30]`), `telecom_connected` and `countries[]`: `{country, activation, rental_7d, rental_30d, sms_stock, voice_stock}`. A price is `null` when that option isn't sold there. |
 
 ### Proxies (public)
 | Method | Path | Description |
 |---|---|---|
 | GET | `/api/proxies/countries` | Countries that have listed proxy products, with in-stock counts. |
-| GET | `/api/proxies` | Filters: `country` (ISO), `protocol` (`http`, `https`, `socks5`), `ip_type` (`datacenter`, `residential`, `isp`, `mobile`), `q`, `in_stock`, `sort` (`price_asc`, `price_desc`, `duration`, `newest`). Each item includes `in_stock` and a `stock_label` (exact counts are never exposed). |
+| GET | `/api/proxies` | Filters: `country` (ISO), `protocol` (`http`, `https`, `socks5`), `ip_type` (`datacenter`, `residential`, `isp`, `mobile`), `ip_version` (`ipv4`, `ipv6`), `q`, `in_stock`, `sort` (`price_asc`, `price_desc`, `duration`, `newest`). Each item includes `in_stock` and a `stock_label` (exact counts are never exposed). |
 | GET | `/api/proxies/{id}` | A single listed product. |
 
 ### RDPs (public)
@@ -71,12 +72,12 @@ In development these are available at `http://localhost:8000/api/docs` and also 
 | Method | Path | Description |
 |---|---|---|
 | GET | `/api/pricing` | `{base: "USD", quote: "KES", usd_kes_rate, fee_percent, fee_fixed, updated_at, source}` |
-| GET | `/api/orders/quote` | `?service_type=&item_id=` returns `{list_price, list_currency, price_usd, price_kes, fee_amount, fee_percent, fee_fixed, total, currency, fx_rate, rate_updated_at}`. `total` is what will be charged. |
+| GET | `/api/orders/quote` | `?service_type=&item_id=` (proxies/RDPs) or `?service_type=number&number_service=&country=&mode=&rental_days=&delivery=` (numbers) returns `{list_price, list_currency, price_usd, price_kes, fee_amount, fee_percent, fee_fixed, total, currency, fx_rate, rate_updated_at}`. `total` is what will be charged. |
 
 ### Orders & Progress
 | Method | Path | Description |
 |---|---|---|
-| POST | `/api/orders` | `{service_type, item_id, pay_now=true}`. `service_type` is `number`, `proxy` or `rdp`. `item_id` is the phone number, proxy product or RDP plan ID. This reserves the item (proxies and RDPs take one unit of stock). If `pay_now` is set and the balance is enough, it pays from the wallet straight away; otherwise the order stays `pending` for `ORDER_RESERVATION_MINUTES`. |
+| POST | `/api/orders` | Proxies/RDPs: `{service_type: "proxy" \| "rdp", item_id, pay_now=true}`. Numbers: `{service_type: "number", number_service: "<slug>", country: "KE", mode: "activation" \| "rental", rental_days: 7 \| 30 (rentals only), delivery: "sms" \| "voice", pay_now=true}`; a free line in that country (voice-capable for `voice`, never used before for that service) is picked and held. Returns 409 if none is free. This reserves the item (proxies and RDPs take one unit of stock). If `pay_now` is set and the balance is enough, it pays from the wallet straight away; otherwise the order stays `pending` for `ORDER_RESERVATION_MINUTES`. |
 | POST | `/api/orders/{reference}/pay` | Pays a pending order from the wallet. Returns 402 if the balance is too low. |
 | POST | `/api/orders/{reference}/paystack` | Starts a Paystack charge for the order's exact KES `amount` and returns `{reference, authorization_url}`. After `/api/payments/paystack/verify/{reference}` or the webhook confirms the payment server-side, the funds are credited and the order is paid (`payment_method: "paystack"`). The transaction's `order_reference` links back to the order. |
 | POST | `/api/orders/{reference}/cancel` | Cancels an **unpaid** order and releases the reservation. |
@@ -93,6 +94,8 @@ pending → payment_confirmed → processing → active → completed
 - `payment_confirmed` can only be reached through a successful wallet debit. Admins cannot set it.
 - If a paid order is cancelled or fails before it becomes `active`, the full amount is refunded to the wallet automatically (ledger reference `REF-<order>`).
 - Unpaid reservations expire on their own (stock is returned). Active orders move to `completed` when the service term ends.
+- Number orders also carry `number_service_name`, `number_service_slug`, `number_mode`, `delivery_method`, `activated_at`, `activation_expires_at` and `assigned_number` (only after payment).
+- Activations: once `active`, the order is held for `ACTIVATION_WINDOW_MINUTES`. Housekeeping then completes it if a matching code arrived, or fails it and refunds the wallet.
 - Order fields: `service_type`, `item_label` (the number, or the product/plan name), `item_detail` (a short spec summary), `item_id`, `service_id` (the ID under My Services), `country`, `amount`, `status`, `payment_status`, timestamps and `events`.
 - Proxies and RDPs: an order can only become `active` once access details have been added (or an automatic provider supplied them). Cancelling an active proxy/RDP terminates it, with no automatic refund.
 
@@ -148,15 +151,19 @@ How a payment is processed safely:
 | GET | `/api/admin/pricing/history` | Every rate and fee change, newest first, with `created_by_email`. |
 | POST | `/api/admin/pricing` | `{usd_kes_rate, fee_percent=0, fee_fixed=0, note?}` adds a new rate version that applies to new orders only. |
 | GET | `/api/admin/stats` | Platform counts (including active proxies/RDPs, listed products and `deliveries_pending`), plus Paystack, telecom and proxy/RDP provider status. |
-| POST | `/api/admin/maintenance/run` | Expires stale reservations and ended terms. |
+| POST | `/api/admin/maintenance/run` | Expires stale reservations, closes ended activations (refunding those without a code) and ends terms. Returns `{expired_reservations, closed_activations, ended_terms}`. |
 | GET / POST | `/api/admin/countries` | List or create countries. |
 | PATCH / DELETE | `/api/admin/countries/{id}` | Update or activate a country, or delete it (only if it has no numbers). |
 | GET / POST | `/api/admin/numbers` | List (filters: `q`, `country_id`, `status`, `seeded`) or add numbers. The number must match the country's dial code. |
-| GET / PATCH / DELETE | `/api/admin/numbers/{id}` | Edit price, country, type, capabilities, availability, provider fields and notes. Delete retires the number instead if it has order history. |
+| GET / PATCH / DELETE | `/api/admin/numbers/{id}` | Edit country, type, capabilities (SMS/voice), availability, provider fields and notes (lines have no price). Delete retires the number instead if it has order history. |
+| GET / POST | `/api/admin/number-services` | List services (with `default`, `overrides`, `orders_count`, `min_price_usd`) or create one: `{slug, name, is_general, description?, match_keywords?, is_active, sort_order, default_prices?}`. |
+| PATCH / DELETE | `/api/admin/number-services/{id}` | Edit a service, or delete it (409 if it has orders; unlist it instead). |
+| PUT | `/api/admin/number-services/{id}/prices/default` | `{activation_price, rental_7d_price, rental_30d_price}` in USD cents (`null` = not sold). 422 below the floor. |
+| PUT / DELETE | `/api/admin/number-services/{id}/prices/{country_id}` | Country row: same fields plus `is_active` (`false` = not sold in that country). Empty fields fall back to the default. |
 | GET | `/api/admin/orders` | List orders (filters: `q`, `status`, `service_type`, `awaiting_delivery`). Proxy/RDP orders include `delivery_set`, `service_status`, `allowed_ips` and `delivery_note`, but never the credentials. |
 | GET | `/api/admin/orders/{id}/transitions` | The statuses this order can move to. |
 | PATCH | `/api/admin/orders/{id}/status` | `{status, note}` moves the order through fulfilment. Refunds, number assignment, stock return and service activation/termination happen automatically. |
-| GET / POST | `/api/admin/proxy-products` | List (filters: `q`, `country_id`, `status`, `seeded`) or create proxy products: name, country, city, protocol, IP type, auth method, rotation, bandwidth, period, price, `stock` (`null` = unlimited), status (`active`, `inactive`, `archived`), description, provider and notes. |
+| GET / POST | `/api/admin/proxy-products` | List (filters: `q`, `country_id`, `status`, `seeded`) or create proxy products: name, country, city, protocol, IP type, IP version (`ipv4` has an $8.00 floor), auth method, rotation, bandwidth, period, price, `stock` (`null` = unlimited), status (`active`, `inactive`, `archived`), description, provider and notes. |
 | GET / PATCH / DELETE | `/api/admin/proxy-products/{id}` | Edit or delete a product. Delete archives it instead if it has orders. Changes don't affect existing orders. |
 | GET / POST | `/api/admin/rdp-plans` | Same as proxy products, for RDP plans (location, OS family and name, CPU, RAM, storage and type, bandwidth, admin access). |
 | GET / PATCH / DELETE | `/api/admin/rdp-plans/{id}` | Edit, delete or archive a plan. |

@@ -10,7 +10,9 @@ from database import get_db
 from models.base import ProductStatus, ServiceStatus
 from models.number import Country
 from models.order import Order, OrderEvent, OrderStatus, ServiceType
-from models.proxy import ProxyAuthMethod, ProxyOrder, ProxyProduct
+from decimal import Decimal
+
+from models.proxy import ProxyAuthMethod, ProxyIPVersion, ProxyOrder, ProxyProduct
 from models.rdp import RDPOrder, RDPPlan
 from models.user import User
 from services import pricing
@@ -57,15 +59,26 @@ def _list_products(db: Session, model, schema, q, country_id, status_filter, see
     return Page(items=[product_out(p, schema, rate=rate) for p in items], total=total, page=page, page_size=page_size)
 
 
-def _create_product(db: Session, model, schema, data):
+def _check_proxy_price(db: Session, p: ProxyProduct) -> None:
+    """IPv4 proxies may not be priced under MIN_IPV4_PROXY_USD (default $8). IPv6 has no floor."""
+    if p.ip_version != ProxyIPVersion.ipv4:
+        return
+    floor = Decimal(settings.MIN_IPV4_PROXY_USD)
+    if Decimal(pricing.to_usd(p.price, p.currency, pricing.current_rate(db))) < floor * 100:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, f"IPv4 proxies start at ${floor:.2f}. Raise the price or choose IPv6.")
+
+
+def _create_product(db: Session, model, schema, data, check=None):
     _country(db, data.country_id)
     p = model(**data.model_dump())
+    if check:
+        check(db, p)
     db.add(p)
     db.commit()
     return product_out(_get_product(db, model, p.id), schema, rate=pricing.current_rate(db))
 
 
-def _update_product(db: Session, model, schema, item_id: int, data):
+def _update_product(db: Session, model, schema, item_id: int, data, check=None):
     p = db.scalar(select(model).where(model.id == item_id).with_for_update())
     if p is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Not found")
@@ -74,6 +87,8 @@ def _update_product(db: Session, model, schema, item_id: int, data):
         _country(db, changes["country_id"])
     for k, v in changes.items():
         setattr(p, k, v)   # existing orders keep their own price/spec snapshot
+    if check and ({"price", "currency", "ip_version"} & changes.keys()):
+        check(db, p)
     db.commit()
     return product_out(_get_product(db, model, item_id), schema, rate=pricing.current_rate(db))
 
@@ -102,7 +117,7 @@ def admin_proxy_products(q: str | None = Query(None, max_length=60), country_id:
 
 @router.post("/proxy-products", response_model=AdminProxyProductOut, status_code=status.HTTP_201_CREATED)
 def create_proxy_product(data: ProxyProductCreate, db: Session = Depends(get_db)):
-    return _create_product(db, ProxyProduct, AdminProxyProductOut, data)
+    return _create_product(db, ProxyProduct, AdminProxyProductOut, data, check=_check_proxy_price)
 
 
 @router.get("/proxy-products/{product_id}", response_model=AdminProxyProductOut)
@@ -112,7 +127,7 @@ def get_proxy_product(product_id: int, db: Session = Depends(get_db)):
 
 @router.patch("/proxy-products/{product_id}", response_model=AdminProxyProductOut)
 def update_proxy_product(product_id: int, data: ProxyProductUpdate, db: Session = Depends(get_db)):
-    return _update_product(db, ProxyProduct, AdminProxyProductOut, product_id, data)
+    return _update_product(db, ProxyProduct, AdminProxyProductOut, product_id, data, check=_check_proxy_price)
 
 
 @router.delete("/proxy-products/{product_id}", response_model=Message)

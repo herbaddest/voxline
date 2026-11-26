@@ -3,9 +3,9 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { Availability, CountryFilter, ResultsPanel, Spec, useFilters } from "@/components/catalog/browser";
-import { Badge, Container, IsoTag, Loading, PageHeader, Select, cx } from "@/components/ui";
+import { Badge, Container, IsoTag, Loading, Notice, PageHeader, Select, cx } from "@/components/ui";
 import { qs } from "@/lib/api";
-import { AUTH_LABEL, IP_TYPE_LABEL, PROTOCOL_LABEL, ROTATION_LABEL, duration, gb } from "@/lib/format";
+import { AUTH_LABEL, IP_TYPE_LABEL, IP_VERSION_LABEL, IPV6_NOTE, PROTOCOL_LABEL, ROTATION_LABEL, duration, gb } from "@/lib/format";
 import { useApi } from "@/lib/use-api";
 import type { Country, Page, ProxyProduct } from "@/lib/types";
 import { Price } from "@/components/price";
@@ -27,8 +27,10 @@ function ProxyRow({ p }: { p: ProxyProduct }) {
               <IsoTag iso={p.country.iso_code} />
               <span className="font-medium">{p.name}</span>
               <Badge tone="accent">{PROTOCOL_LABEL[p.protocol]}</Badge>
+              <Badge tone={p.ip_version === "ipv6" ? "warn" : "neutral"}>{IP_VERSION_LABEL[p.ip_version]}</Badge>
             </div>
             <p className="mt-0.5 text-[13px] text-muted">{[p.city, p.country.name].filter(Boolean).join(", ")}{p.description && ` · ${p.description}`}</p>
+            {p.ip_version === "ipv6" && <p className="mt-0.5 text-xs text-warn">Only for sites that support IPv6. Not Google search or YouTube.</p>}
           </div>
           <div className="text-right">
             <Price usd={p.price_usd} kes={p.price_kes} align="right" />
@@ -55,7 +57,7 @@ function ProxiesBrowser() {
   const country = f.get("country");
   const countries = useApi<Country[]>("/api/proxies/countries");
   const list = useApi<Page<ProxyProduct>>(
-    `/api/proxies${qs({ country, protocol: f.get("protocol"), ip_type: f.get("ip_type"), in_stock: f.get("in_stock") === "1" || undefined, sort: f.get("sort") || "price_asc", page: f.page, page_size: PAGE_SIZE })}`,
+    `/api/proxies${qs({ country, protocol: f.get("protocol"), ip_type: f.get("ip_type"), ip_version: f.get("ip_version"), in_stock: f.get("in_stock") === "1" || undefined, sort: f.get("sort") || "price_asc", page: f.page, page_size: PAGE_SIZE })}`,
   );
   const selected = countries.data?.find((c) => c.iso_code === country);
 
@@ -65,7 +67,12 @@ function ProxiesBrowser() {
       <div className="grid gap-6 lg:grid-cols-[240px_1fr]">
         <CountryFilter countries={countries.data} value={country} onChange={(iso) => f.update({ country: iso })} unit="products" />
         <section className="min-w-0">
-          <div className="mb-3 grid gap-2 sm:grid-cols-[1fr_1fr_1fr_auto]">
+          <div className="mb-3 grid gap-2 sm:grid-cols-2 xl:grid-cols-[1fr_1fr_1fr_1fr_auto]">
+            <Select value={f.get("ip_version")} onChange={(e) => f.update({ ip_version: e.target.value || undefined })} aria-label="IP version">
+              <option value="">IPv4 and IPv6</option>
+              <option value="ipv4">IPv4 only</option>
+              <option value="ipv6">IPv6 only</option>
+            </Select>
             <Select value={f.get("protocol")} onChange={(e) => f.update({ protocol: e.target.value || undefined })} aria-label="Protocol">
               <option value="">All protocols</option>
               {Object.entries(PROTOCOL_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
@@ -85,6 +92,7 @@ function ProxiesBrowser() {
               In stock only
             </label>
           </div>
+          {f.get("ip_version") === "ipv6" && <Notice tone="warn" className="mb-3">{IPV6_NOTE}</Notice>}
           <ResultsPanel
             data={list.data} error={list.error} loading={list.loading} noun={["product", "products"]} countryName={selected?.name}
             filtered={f.active} onClear={f.clear} page={f.page} pageSize={PAGE_SIZE} onPage={(p) => f.update({ page: String(p) })}
@@ -93,7 +101,8 @@ function ProxiesBrowser() {
             {(items) => <ul className="divide-y divide-line">{items.map((p) => <ProxyRow key={p.id} p={p} />)}</ul>}
           </ResultsPanel>
           <p className="mt-3 text-xs text-muted">
-            Prices cover the full period shown. Proxies are delivered by our team after payment; your order’s Progress page shows each step.
+            Prices cover the full period shown. IPv4 works on every site; IPv6 costs much less but works only where sites support it.
+            Proxies are delivered by our team after payment; your order’s Progress page shows each step.
           </p>
         </section>
       </div>

@@ -28,6 +28,7 @@ from models.user import User
 from models.wallet import WalletEntryKind
 from services import pricing, wallet_service
 from services.notification_service import notify
+from services.orders.base import OrderRequest
 from services.orders.registry import all_handlers, get_handler
 
 MAX_OPEN_UNPAID_ORDERS = 3
@@ -85,7 +86,7 @@ def _new_reference(db: Session) -> str:
     raise HTTPException(status.HTTP_500_INTERNAL_SERVER_ERROR, "Could not allocate an order reference")
 
 
-def create_order(db: Session, user: User, service_type: ServiceType, item_id: int) -> Order:
+def create_order(db: Session, user: User, service_type: ServiceType, req: OrderRequest) -> Order:
     expire_stale_reservations(db)
     open_unpaid = db.scalar(select(func.count(Order.id)).where(Order.user_id == user.id, Order.status == OrderStatus.pending))
     if open_unpaid >= MAX_OPEN_UNPAID_ORDERS:
@@ -93,7 +94,7 @@ def create_order(db: Session, user: User, service_type: ServiceType, item_id: in
 
     handler = get_handler(service_type)
     reserved_until = utcnow() + timedelta(minutes=settings.ORDER_RESERVATION_MINUTES)
-    item = handler.reserve(db, user, item_id, reserved_until)
+    item = handler.reserve(db, user, req, reserved_until)
     rate = pricing.current_rate(db)
     q = pricing.quote(item.amount, item.currency, rate)
 
@@ -236,7 +237,28 @@ def expire_ended_terms(db: Session) -> int:
     return count
 
 
+def close_activations(db: Session) -> int:
+    """Close single-use activations whose window ended. No code received → failed and refunded."""
+    count = 0
+    for handler in all_handlers():
+        for order, used in handler.ended_activations(db):
+            if used:
+                _event(db, order, OrderStatus.completed, "Activation window closed. The number has been released.", None)
+            else:
+                wallet = wallet_service.lock_wallet(db, order.user_id)
+                wallet_service.credit(db, wallet, order.amount, WalletEntryKind.refund, f"REF-{order.reference}",
+                                      f"Refund for order {order.reference}: no code received", order_id=order.id)
+                order.payment_status = PaymentStatus.refunded
+                _event(db, order, OrderStatus.failed,
+                       f"No code arrived within {settings.ACTIVATION_WINDOW_MINUTES} minutes. Payment refunded to wallet.", None)
+            _notify_status(db, order, order.status_note if not used else None)
+            count += 1
+    db.flush()
+    return count
+
+
 def run_housekeeping(db: Session) -> dict:
-    result = {"expired_reservations": expire_stale_reservations(db), "ended_terms": expire_ended_terms(db)}
+    result = {"expired_reservations": expire_stale_reservations(db), "closed_activations": close_activations(db),
+              "ended_terms": expire_ended_terms(db)}
     db.commit()
     return result

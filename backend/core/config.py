@@ -34,6 +34,15 @@ class Settings(BaseSettings):
     MAX_DEPOSIT: int = 500_000
 
     ORDER_RESERVATION_MINUTES: int = 30
+    # Numbers: how long an activation holds a number for one code before it is refunded.
+    ACTIVATION_WINDOW_MINUTES: int = 20
+    # Background housekeeping inside the API process (expire reservations, close activations, end terms).
+    # 0 disables it; then run `python -m scripts.maintenance` from cron instead.
+    HOUSEKEEPING_INTERVAL_SECONDS: int = 60
+    # Price floors (USD) enforced when an administrator sets prices. KES prices are compared at the current rate.
+    MIN_SERVICE_NUMBER_USD: str = "5.00"     # per-service numbers (WhatsApp, Telegram, …)
+    MIN_GENERAL_NUMBER_USD: str = "10.00"    # general-use numbers
+    MIN_IPV4_PROXY_USD: str = "8.00"         # IPv4 proxies (IPv6 has no floor)
 
     TELECOM_PROVIDER: str = "none"
     PROXY_PROVIDER: str = "manual"

@@ -1,14 +1,16 @@
+import asyncio
 import logging
+from contextlib import asynccontextmanager, suppress
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import text
 
 from core.config import settings
-from database import engine
+from database import SessionLocal, engine
 from middleware.security import SecurityMiddleware
-from routes import (account, admin, admin_services, auth, catalog, my_numbers, my_services, numbers, orders, payments,
-                    pricing, telecom, wallet)
+from routes import (account, admin, admin_services, auth, catalog, my_numbers, my_services, number_services, numbers, orders,
+                    payments, pricing, telecom, wallet)
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 
@@ -19,14 +21,52 @@ REST API for **Voxline**, a marketplace for virtual phone numbers, proxies and R
   `X-Requested-With: voxline` on state-changing requests.
 * API clients can instead send `Authorization: Bearer <access_token>`.
 * All money values are integers in **minor units** (e.g. 150000 = KES 1,500.00).
-* Orders are generic: `POST /api/orders` with `service_type` (`number` | `proxy` | `rdp`) and `item_id`.
+* Orders are generic: `POST /api/orders` with `service_type` (`number` | `proxy` | `rdp`). Proxies and RDPs
+  take an `item_id`; numbers are ordered by service: `number_service`, `country`, `mode`
+  (`activation` | `rental` + `rental_days`) and `delivery` (`sms` | `voice`). A free line is assigned.
 * Proxy / RDP access details are encrypted at rest and only returned by the owner-only
   `/api/my-services/{proxies|rdps}/{id}/credentials` endpoints.
 """
 
+log = logging.getLogger("voxline.housekeeping")
+
+
+def _housekeeping_once() -> None:
+    from services.orders.service import run_housekeeping
+    db = SessionLocal()
+    try:
+        result = run_housekeeping(db)
+        if any(result.values()):
+            log.info("housekeeping: %s", result)
+    except Exception:  # never let a bad run kill the loop
+        db.rollback()
+        log.exception("housekeeping failed")
+    finally:
+        db.close()
+
+
+async def _housekeeping_loop(interval: int) -> None:
+    while True:
+        await asyncio.sleep(interval)
+        await asyncio.to_thread(_housekeeping_once)
+
+
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    task = None
+    if settings.HOUSEKEEPING_INTERVAL_SECONDS > 0:
+        task = asyncio.create_task(_housekeeping_loop(settings.HOUSEKEEPING_INTERVAL_SECONDS))
+    yield
+    if task:
+        task.cancel()
+        with suppress(asyncio.CancelledError):
+            await task
+
+
 app = FastAPI(
+    lifespan=lifespan,
     title="Voxline API",
-    version="2.0.0",
+    version="3.0.0",
     description=DESCRIPTION,
     docs_url="/api/docs",
     redoc_url="/api/redoc",
@@ -44,7 +84,8 @@ app.add_middleware(
 
 for router in (auth.router, account.router, numbers.router, catalog.proxies, catalog.rdps, orders.router,
                my_services.proxies, my_services.rdps, wallet.router, payments.router, telecom.router,
-               pricing.public, pricing.admin, admin.router, admin_services.router):
+               pricing.public, pricing.admin, admin.router, admin_services.router, number_services.public,
+               number_services.admin):
     app.include_router(router)
 app.include_router(my_numbers.router, prefix="/api/my-services/numbers")
 app.include_router(my_numbers.router, prefix="/api/my-numbers", include_in_schema=False)  # v1 path, kept for compatibility

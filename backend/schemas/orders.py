@@ -2,13 +2,20 @@ from datetime import datetime
 
 from pydantic import BaseModel, Field
 
+from models.number_service import DeliveryMethod, NumberMode
 from models.order import OrderStatus, PaymentStatus, ServiceType
 from schemas.common import ORMModel
 
 
 class OrderCreate(BaseModel):
     service_type: ServiceType = Field(description="number | proxy | rdp")
-    item_id: int = Field(description="ID of the phone number, proxy product or RDP plan")
+    item_id: int | None = Field(default=None, description="Proxy product or RDP plan ID (not used for numbers)")
+    # Numbers are ordered by service; a free line in the country is assigned.
+    number_service: str | None = Field(default=None, max_length=40, description="Number service slug, e.g. whatsapp")
+    country: str | None = Field(default=None, min_length=2, max_length=2, description="ISO country code (numbers)")
+    mode: NumberMode | None = Field(default=None, description="activation | rental (numbers)")
+    rental_days: int | None = Field(default=None, description="Rental term in days: 7 or 30")
+    delivery: DeliveryMethod | None = Field(default=None, description="How codes arrive: sms (default) | voice")
     pay_now: bool = Field(default=True, description="Pay from wallet immediately if balance allows")
 
 
@@ -36,6 +43,14 @@ class OrderOut(ORMModel):
     fee_amount: int
     fx_rate: float                  # KES per USD used for this order
     billing_period_days: int | None
+    # numbers
+    number_service_name: str | None = None     # e.g. "WhatsApp"
+    number_service_slug: str | None = None
+    number_mode: NumberMode | None = None
+    delivery_method: DeliveryMethod | None = None
+    assigned_number: str | None = None         # the line, revealed once the order is paid
+    activated_at: datetime | None = None
+    activation_expires_at: datetime | None = None
     status: OrderStatus
     payment_status: PaymentStatus
     payment_method: str
@@ -59,7 +74,7 @@ class AdminOrderOut(OrderOut):
 
 class QuoteOut(BaseModel):
     service_type: ServiceType
-    item_id: int
+    item_id: int | None = None
     list_price: int
     list_currency: str
     price_usd: int

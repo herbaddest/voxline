@@ -5,7 +5,7 @@ export type PriceCurrency = "USD" | "KES";
 
 export interface Quote {
   service_type: ServiceType;
-  item_id: number;
+  item_id: number | null;
   list_price: number;
   list_currency: PriceCurrency;
   price_usd: number;
@@ -78,8 +78,8 @@ export interface PhoneNumber {
   number_type: NumberType;
   sms_capable: boolean;
   voice_capable: boolean;
-  price: number;
-  currency: PriceCurrency;
+  price: number | null;          // legacy per-line price; numbers are priced per service now
+  currency: PriceCurrency | null;
   price_usd: number;
   price_kes: number;
   billing_period_days: number | null;
@@ -120,6 +120,75 @@ export interface MyNumber {
   paid_usd: number | null;
   paid_amount: number | null;
   paid_currency: string | null;
+  number_service: string | null;
+  number_service_general: boolean | null;
+  number_mode: NumberMode | null;
+  delivery_method: DeliveryMethod | null;
+  activation_expires_at: string | null;
+  telecom_connected: boolean;
+}
+
+/* ------------------------------------------------------------------ number services */
+export type NumberMode = "activation" | "rental";
+export type DeliveryMethod = "sms" | "voice";
+
+export interface Money {
+  price: number;
+  currency: PriceCurrency;
+  price_usd: number;
+  price_kes: number;
+}
+
+export interface NumberServiceSummary {
+  slug: string;
+  name: string;
+  is_general: boolean;
+  description: string | null;
+  from_price: Money | null;
+  countries_in_stock: number;
+}
+
+export interface CountryOffer {
+  country: Country;
+  activation: Money | null;
+  rental_7d: Money | null;
+  rental_30d: Money | null;
+  sms_stock: number;
+  voice_stock: number;
+}
+
+export interface NumberServiceDetail extends NumberServiceSummary {
+  activation_minutes: number;
+  rental_terms: number[];
+  telecom_connected: boolean;
+  countries: CountryOffer[];
+}
+
+export interface PriceRow {
+  id: number;
+  country: Country | null;
+  currency: "USD";
+  activation_price: number | null;
+  rental_7d_price: number | null;
+  rental_30d_price: number | null;
+  is_active: boolean;
+}
+
+export interface AdminNumberService {
+  id: number;
+  slug: string;
+  name: string;
+  is_general: boolean;
+  description: string | null;
+  match_keywords: string | null;
+  is_active: boolean;
+  sort_order: number;
+  is_seeded: boolean;
+  orders_count: number;
+  min_price_usd: string;
+  default: PriceRow | null;
+  overrides: PriceRow[];
+  created_at: string;
 }
 
 export type OrderStatus =
@@ -158,6 +227,13 @@ export interface Order {
   fee_amount: number;
   fx_rate: number;
   billing_period_days: number | null;
+  number_service_name: string | null;
+  number_service_slug: string | null;
+  number_mode: NumberMode | null;
+  delivery_method: DeliveryMethod | null;
+  assigned_number: string | null;     // shown once paid
+  activated_at: string | null;
+  activation_expires_at: string | null;
   status: OrderStatus;
   payment_status: PaymentStatus;
   payment_method: string;
@@ -184,6 +260,7 @@ export type ProductStatus = "active" | "inactive" | "archived";
 export type ServiceStatus = "provisioning" | "active" | "suspended" | "expired" | "cancelled" | "terminated";
 export type ProxyProtocol = "http" | "https" | "socks5";
 export type ProxyIPType = "datacenter" | "residential" | "isp" | "mobile";
+export type ProxyIPVersion = "ipv4" | "ipv6";
 export type ProxyAuthMethod = "user_pass" | "ip_whitelist" | "both";
 export type ProxyRotation = "static" | "rotating";
 export type OSFamily = "windows" | "linux";
@@ -217,6 +294,7 @@ export interface ProxyProduct extends ProductBase {
   city: string | null;
   protocol: ProxyProtocol;
   ip_type: ProxyIPType;
+  ip_version: ProxyIPVersion;
   auth_method: ProxyAuthMethod;
   rotation: ProxyRotation;
 }
@@ -261,6 +339,7 @@ export interface MyProxy extends MyServiceBase {
   city: string | null;
   protocol: ProxyProtocol;
   ip_type: ProxyIPType;
+  ip_version: ProxyIPVersion;
   auth_method: ProxyAuthMethod;
   rotation: ProxyRotation;
   allowed_ips: string[] | null;

@@ -6,7 +6,7 @@ import { RequireAuth } from "@/components/require-auth";
 import { OrderStatusBadge, PaymentStatusBadge, ProgressSteps, ServiceTypeBadge, Timeline } from "@/components/status";
 import { Button, ButtonLink, Container, Dl, ErrorText, IsoTag, Loading, Notice, Panel, PanelHeader } from "@/components/ui";
 import { api, ApiError } from "@/lib/api";
-import { dateTime, kes, rateLabel, usd } from "@/lib/format";
+import { DELIVERY_LABEL, dateTime, kes, modeText, rateLabel, usd } from "@/lib/format";
 import { Price } from "@/components/price";
 import { useApi } from "@/lib/use-api";
 import { SERVICE_NOUN, labelClass, serviceHref } from "@/lib/services";
@@ -26,6 +26,7 @@ function OrderDetail({ reference }: { reference: string }) {
   const { data: o, error, loading, setData } = useApi<Order>(`/api/progress/${reference}`);
   const wallet = useApi<Wallet>("/api/wallet");
   const payments = useApi<PaymentConfig>("/api/payments/config");
+  const telecom = useApi<{ configured: boolean }>("/api/telecom/status");
   const [busy, setBusy] = useState<"" | "pay" | "cancel" | "paystack">("");
   const [actionError, setActionError] = useState("");
 
@@ -99,7 +100,18 @@ function OrderDetail({ reference }: { reference: string }) {
                 The {noun} is reserved for you for another <Countdown until={o.reserved_until} />. Pay from your wallet to confirm the order.
               </Notice>
             )}
-            {o.status === "active" && (
+            {o.status === "active" && o.number_mode === "activation" && o.activation_expires_at && (
+              <Notice tone="ok" className="mt-4" title={`Waiting for your ${o.number_service_name ?? ""} code`}>
+                Use <span className="font-mono">{o.assigned_number}</span> now. The number is held for another{" "}
+                <Countdown until={o.activation_expires_at} />; if no code arrives in that time, the payment is refunded to your wallet.
+                {telecom.data && !telecom.data.configured && (
+                  <span className="mt-1 block text-warn">
+                    No telecom provider is connected yet, so a code cannot arrive. This order will be refunded when the window ends.
+                  </span>
+                )}
+              </Notice>
+            )}
+            {o.status === "active" && o.number_mode !== "activation" && (
               <Notice tone="ok" className="mt-4" title={`Your ${noun} is active`}>
                 {o.service_type === "number" ? "It" : "Its access details are"} now available in{" "}
                 <Link href={href || "/my-services"} className="underline">My Services</Link>.
@@ -125,6 +137,13 @@ function OrderDetail({ reference }: { reference: string }) {
             <Dl
               items={[
                 ["Country", o.country],
+                ...(o.service_type === "number" && o.number_mode
+                  ? ([
+                      ["Number", o.assigned_number ? <span key="n" className="font-mono text-[13px]">{o.assigned_number}</span> : <span key="n" className="text-[13px] text-muted">Shown after payment</span>],
+                      ["Use", modeText(o.number_mode, o.billing_period_days)],
+                      ["Code by", o.delivery_method ? DELIVERY_LABEL[o.delivery_method] : "SMS"],
+                    ] as [string, React.ReactNode][])
+                  : []),
                 ["Reference", <span key="r" className="font-mono text-[13px]">{o.reference}</span>],
                 ["Price", <Price key="p" usd={o.price_usd} kes={o.price_kes} size="sm" align="right" />],
                 ["Fees", <span key="f" className="tabular">{o.fee_amount ? kes(o.fee_amount) : "None"}</span>],

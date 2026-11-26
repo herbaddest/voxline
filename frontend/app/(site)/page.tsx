@@ -3,13 +3,13 @@ import { redirect } from "next/navigation";
 import { Price } from "@/components/price";
 import { ButtonLink, Container } from "@/components/ui";
 import { hasValidSession, serverGet } from "@/lib/server-api";
-import type { Page, PhoneNumber, ProxyProduct, RDPPlan } from "@/lib/types";
+import type { NumberServiceSummary, Page, ProxyProduct, RDPPlan } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
 
 const STEPS = [
   ["Create an account and add funds", "Top up your wallet through Paystack. The balance changes only after the payment is verified."],
-  ["Choose a service", "Pick a number, proxy or RDP plan. You see the price in USD and the exact amount charged in KES before you pay."],
+  ["Choose a service", "Pick a number for WhatsApp, Telegram or general use, a proxy or an RDP plan. You see the price in USD and the exact amount charged in KES before you pay."],
   ["Track it and get access", "Each order shows its progress step by step. Once it is ready, access details appear in your account, visible only to you."],
 ];
 
@@ -20,12 +20,19 @@ function summary<T extends { price_usd: number; price_kes: number }>(page: Page<
   return { total: page.total, from: first ? { usd: first.price_usd, kes: first.price_kes } : null };
 }
 
+function numberSummary(list: NumberServiceSummary[] | null): Summary {
+  if (!list) return null;
+  const prices = list.filter((s) => s.countries_in_stock > 0 && s.from_price).map((s) => s.from_price!);
+  const low = prices.sort((a, b) => a.price_kes - b.price_kes)[0];
+  return { total: list.length, from: low ? { usd: low.price_usd, kes: low.price_kes } : null };
+}
+
 export default async function LandingPage() {
   // Signed-in customers get their dashboard instead of the public introduction.
   if (await hasValidSession()) redirect("/dashboard");
 
   const [numbers, proxies, rdps] = await Promise.all([
-    serverGet<Page<PhoneNumber>>("/api/numbers?available_only=true&sort=price_asc&page_size=1"),
+    serverGet<NumberServiceSummary[]>("/api/number-services"),
     serverGet<Page<ProxyProduct>>("/api/proxies?in_stock=true&sort=price_asc&page_size=1"),
     serverGet<Page<RDPPlan>>("/api/rdps?in_stock=true&sort=price_asc&page_size=1"),
   ]);
@@ -34,10 +41,10 @@ export default async function LandingPage() {
     {
       href: "/numbers",
       title: "Virtual numbers",
-      body: "A phone number in another country for verification, a support line or a local presence.",
-      points: ["Choose by country and type", "Billed per month", "SMS and calls shown only once connected"],
+      body: "A number in another country for account verification: for one service such as WhatsApp, or for general use.",
+      points: ["One-time activation or 7 and 30-day rental", "Codes by SMS or voice call", "Pick a service and country; a number is assigned"],
       cta: "View numbers",
-      data: summary(numbers),
+      data: numberSummary(numbers),
     },
     {
       href: "/proxies",

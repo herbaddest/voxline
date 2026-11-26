@@ -12,7 +12,7 @@ import type { MyNumber, MyProxy, MyRDP, Order, Page, Wallet, WalletEntry } from 
 import { useApi } from "@/lib/use-api";
 
 const GET_SERVICE = [
-  { href: "/numbers", title: "Get a number", body: "Virtual phone numbers by country" },
+  { href: "/numbers", title: "Get a number", body: "For WhatsApp, Telegram and more, or general use" },
   { href: "/proxies", title: "Get a proxy", body: "HTTP, HTTPS and SOCKS5 by country" },
   { href: "/rdps", title: "Get an RDP server", body: "Windows and Linux remote desktops" },
 ];
