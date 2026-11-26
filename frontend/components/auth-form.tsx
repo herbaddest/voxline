@@ -1,22 +1,48 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
-import { useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { useEffect, useState } from "react";
 import { api, ApiError } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
-import type { User } from "@/lib/types";
+import { prettyNumber } from "@/lib/format";
+import type { PhoneNumber, ProxyProduct, RDPPlan, User } from "@/lib/types";
 import { LogoMark } from "./logo";
-import { Button, ErrorText, Field, Input, Panel } from "./ui";
+import { Price } from "./price";
+import { Button, ErrorText, Field, Input, Panel, cx } from "./ui";
+
+type BuyingItem = { kind: string; name: string; usd: number; kes: number };
+const CHECKOUT_RE = /^\/checkout\/(number|proxy|rdp)\/(\d+)/;
+const ITEM_API = { number: "/api/numbers", proxy: "/api/proxies", rdp: "/api/rdps" } as const;
+const ITEM_KIND = { number: "Virtual number", proxy: "Proxy", rdp: "RDP server" } as const;
+
+/** When the visitor came from a Buy button, load what they were buying so the sign-in step has context. */
+function useBuyingItem(next: string): BuyingItem | null {
+  const [item, setItem] = useState<BuyingItem | null>(null);
+  useEffect(() => {
+    const m = CHECKOUT_RE.exec(next);
+    if (!m) return;
+    const type = m[1] as keyof typeof ITEM_API;
+    api<PhoneNumber | ProxyProduct | RDPPlan>(`${ITEM_API[type]}/${m[2]}`)
+      .then((it) => {
+        const name = type === "number" ? `${prettyNumber((it as PhoneNumber).number, it.country.dial_code)} · ${it.country.name}` : (it as ProxyProduct).name;
+        setItem({ kind: ITEM_KIND[type], name, usd: it.price_usd, kes: it.price_kes });
+      })
+      .catch(() => setItem(null));
+  }, [next]);
+  return item;
+}
 
 function safeNext(next: string | null): string {
-  return next && next.startsWith("/") && !next.startsWith("//") ? next : "/numbers";
+  return next && next.startsWith("/") && !next.startsWith("//") ? next : "/dashboard";
 }
 
 export function AuthForm({ mode }: { mode: "login" | "register" }) {
-  const router = useRouter();
   const params = useSearchParams();
   const next = safeNext(params.get("next"));
+  const buyingPath = CHECKOUT_RE.test(next);
+  const buying = useBuyingItem(next);
+  const nextQuery = params.get("next") ? `?next=${encodeURIComponent(next)}` : "";
   const { setUser } = useAuth();
   const [form, setForm] = useState({ full_name: "", email: "", password: "" });
   const [error, setError] = useState("");
@@ -30,8 +56,8 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
       const body = mode === "login" ? { email: form.email, password: form.password } : form;
       const res = await api<{ user: User }>(`/api/auth/${mode}`, { method: "POST", body });
       setUser(res.user);
-      router.replace(next);
-      router.refresh();
+      // Full navigation: client-side caches may still hold the "signed out → /login" redirect for this page.
+      window.location.replace(next);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Something went wrong. Please try again.");
       setBusy(false);
@@ -43,10 +69,41 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
     <div className="mx-auto w-full max-w-sm px-4 py-14">
       <div className="mb-6 flex flex-col items-center text-center">
         <LogoMark size={28} />
-        <h1 className="mt-4 text-lg font-semibold">{isLogin ? "Sign in to Voxline" : "Create your Voxline account"}</h1>
-        <p className="mt-1 text-[13px] text-muted">{isLogin ? "Welcome back." : "It takes less than a minute."}</p>
+        <h1 className="mt-4 text-lg font-semibold">
+          {buyingPath ? (isLogin ? "Sign in to continue" : "Create an account to continue") : isLogin ? "Sign in to Voxline" : "Create your Voxline account"}
+        </h1>
+        <p className="mt-1 text-[13px] text-muted">
+          {buyingPath
+            ? "You need an account to buy. Afterwards you go straight back to checkout."
+            : isLogin
+              ? "Welcome back."
+              : "It takes less than a minute."}
+        </p>
       </div>
+      {buying && (
+        <div className="mb-4 flex items-start justify-between gap-3 rounded-md border border-line bg-panel px-4 py-3">
+          <div className="min-w-0">
+            <p className="text-xs text-muted">{buying.kind}</p>
+            <p className="truncate text-sm font-medium">{buying.name}</p>
+          </div>
+          <Price usd={buying.usd} kes={buying.kes} size="sm" align="right" />
+        </div>
+      )}
       <Panel>
+        <div className="mb-5 grid grid-cols-2 rounded border border-line-strong bg-panel p-0.5 text-[13px]" role="tablist">
+          {(["login", "register"] as const).map((m) => (
+            <Link
+              key={m}
+              href={`/${m}${nextQuery}`}
+              replace
+              role="tab"
+              aria-selected={mode === m}
+              className={cx("rounded-sm py-1.5 text-center", mode === m ? "bg-subtle font-medium text-ink" : "text-muted hover:text-ink")}
+            >
+              {m === "login" ? "I have an account" : "I'm new here"}
+            </Link>
+          ))}
+        </div>
         <form onSubmit={submit} className="space-y-4">
           {!isLogin && (
             <Field label="Full name">
@@ -72,12 +129,6 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
           </Button>
         </form>
       </Panel>
-      <p className="mt-4 text-center text-[13px] text-muted">
-        {isLogin ? "New to Voxline? " : "Already have an account? "}
-        <Link href={`/${isLogin ? "register" : "login"}${params.get("next") ? `?next=${encodeURIComponent(next)}` : ""}`} className="text-accent hover:text-accent-dark">
-          {isLogin ? "Create an account" : "Sign in"}
-        </Link>
-      </p>
       {!isLogin && (
         <p className="mt-3 text-center text-xs text-muted">
           By creating an account you agree to the <Link href="/terms" className="underline">Terms</Link> and{" "}

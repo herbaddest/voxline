@@ -113,6 +113,11 @@ Sign in with the admin account you created. The Admin link appears in the header
 
 ## Environment variables
 
+There are two files because the frontend and backend run as separate programs:
+
+- **`backend/.env`** holds every secret: the database, signing keys, Paystack keys and the starting exchange rate. Never commit it.
+- **`frontend/.env.local`** is optional and holds only `BACKEND_URL`, which already defaults to `http://127.0.0.1:8000`. The browser never sees any secrets.
+
 **backend/.env** (see `backend/.env.example`)
 
 | Variable | Purpose |
@@ -178,6 +183,13 @@ python -m scripts.seed --purge   # deletes seeded numbers, proxy products and RD
 ```
 
 Then add your real inventory in **Admin → Numbers / Proxies / RDP plans**. Seeded items that already have orders are kept; archive them from the admin pages instead.
+
+## Pages for visitors and customers
+
+- **`/` (landing page):** shown to signed-out visitors. It has a short introduction, the three services with their "from" prices, and how it works. It has no buy buttons. A signed-in customer who opens `/` is sent to `/dashboard`.
+- **`/numbers`, `/proxies`, `/rdps`:** public, so anyone can browse items and prices. Pressing Select or Buy while signed out opens sign-in, with tabs for "I have an account" and "I'm new here". The page shows the item being bought, and after signing in or creating an account the visitor returns to that item's checkout.
+- **`/dashboard`:** shows the customer's wallet balance, active services, next expiry, orders in progress, a warning for services expiring within 7 days, recent wallet activity, and links to get a new service.
+- **Navigation:** visitors see Numbers, Proxies and RDPs. Signed-in customers see Dashboard, Numbers, Proxies, RDPs, Progress, My Services, Wallet and Account.
 
 ## Pricing and currencies
 

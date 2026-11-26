@@ -7,11 +7,16 @@ import { useAuth } from "@/lib/auth";
 import { Logo } from "./logo";
 import { ButtonLink, Container, cx } from "./ui";
 
-const NAV = [
-  { href: "/", label: "Home" },
+const SERVICES = [
   { href: "/numbers", label: "Numbers" },
   { href: "/proxies", label: "Proxies" },
   { href: "/rdps", label: "RDPs" },
+];
+/** Visitors only see the public catalogue; account pages appear once signed in. */
+const PUBLIC_NAV = SERVICES;
+const ACCOUNT_NAV = [
+  { href: "/dashboard", label: "Dashboard" },
+  ...SERVICES,
   { href: "/progress", label: "Progress" },
   { href: "/my-services", label: "My Services" },
   { href: "/wallet", label: "Wallet" },
@@ -28,6 +33,7 @@ export function SiteHeader() {
   const [open, setOpen] = useState(false);
 
   useEffect(() => setOpen(false), [pathname]);
+  const NAV = user ? ACCOUNT_NAV : PUBLIC_NAV;
 
   return (
     <header className="border-b border-line bg-panel">

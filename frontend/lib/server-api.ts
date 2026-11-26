@@ -12,3 +12,22 @@ export async function serverGet<T>(path: string): Promise<T | null> {
     return null;
   }
 }
+
+/**
+ * True when the request carries a session cookie the backend still accepts.
+ * Used only to decide where to send a visitor (landing page vs dashboard); the API enforces access itself.
+ */
+export async function hasValidSession(): Promise<boolean> {
+  const { cookies } = await import("next/headers");
+  const session = (await cookies()).get("voxline_session");
+  if (!session?.value) return false;
+  try {
+    const res = await fetch(`${BACKEND_URL}/api/auth/me`, {
+      cache: "no-store",
+      headers: { Accept: "application/json", Cookie: `voxline_session=${session.value}` },
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
