@@ -1,0 +1,68 @@
+from functools import lru_cache
+
+from pydantic import field_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
+
+    APP_NAME: str = "Voxline"
+    ENVIRONMENT: str = "development"
+
+    DATABASE_URL: str = "postgresql+psycopg://voxline:voxline@localhost:5432/voxline"
+
+    SECRET_KEY: str = "dev-insecure-secret-change-me"
+    JWT_ALGORITHM: str = "HS256"
+    ACCESS_TOKEN_EXPIRE_MINUTES: int = 60 * 24 * 7
+    COOKIE_NAME: str = "voxline_session"
+    COOKIE_SECURE: bool = False
+    COOKIE_DOMAIN: str | None = None
+
+    FRONTEND_URL: str = "http://localhost:3000"
+    CORS_ORIGINS: str = "http://localhost:3000"
+    PUBLIC_API_URL: str = ""  # public base URL that reaches /api (defaults to FRONTEND_URL, which proxies /api)
+
+    CURRENCY: str = "KES"
+
+    PAYSTACK_SECRET_KEY: str = ""
+    PAYSTACK_PUBLIC_KEY: str = ""
+    PAYSTACK_BASE_URL: str = "https://api.paystack.co"
+    MIN_DEPOSIT: int = 100
+    MAX_DEPOSIT: int = 500_000
+
+    ORDER_RESERVATION_MINUTES: int = 30
+
+    TELECOM_PROVIDER: str = "none"
+
+    @field_validator("COOKIE_DOMAIN", mode="before")
+    @classmethod
+    def empty_to_none(cls, v):
+        return v or None
+
+    @property
+    def cors_origins_list(self) -> list[str]:
+        return [o.strip() for o in self.CORS_ORIGINS.split(",") if o.strip()]
+
+    @property
+    def public_api_base(self) -> str:
+        return (self.PUBLIC_API_URL or self.FRONTEND_URL).rstrip("/")
+
+    @property
+    def paystack_configured(self) -> bool:
+        return bool(self.PAYSTACK_SECRET_KEY.strip())
+
+    @property
+    def is_production(self) -> bool:
+        return self.ENVIRONMENT.lower() == "production"
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()
+
+
+settings = get_settings()
+
+if settings.is_production and settings.SECRET_KEY.startswith("dev-insecure"):
+    raise RuntimeError("SECRET_KEY must be set in production")

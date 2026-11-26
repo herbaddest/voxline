@@ -1,0 +1,18 @@
+import { NextResponse, type NextRequest } from "next/server";
+
+const PROTECTED = ["/progress", "/my-numbers", "/wallet", "/account", "/checkout", "/admin"];
+const COOKIE = "voxline_session";
+
+// Fast redirect for signed-out visitors. Real authorisation happens in the FastAPI backend.
+export function middleware(req: NextRequest) {
+  const { pathname, search } = req.nextUrl;
+  if (PROTECTED.some((p) => pathname === p || pathname.startsWith(p + "/")) && !req.cookies.get(COOKIE)) {
+    const url = req.nextUrl.clone();
+    url.pathname = "/login";
+    url.search = `?next=${encodeURIComponent(pathname + search)}`;
+    return NextResponse.redirect(url);
+  }
+  return NextResponse.next();
+}
+
+export const config = { matcher: ["/((?!api|_next|favicon.ico).*)"] };

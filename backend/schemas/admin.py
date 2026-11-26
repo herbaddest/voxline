@@ -1,0 +1,39 @@
+from datetime import datetime
+
+from pydantic import BaseModel
+
+from models.user import UserRole
+from schemas.common import ORMModel
+
+
+class AdminUserOut(ORMModel):
+    id: int
+    email: str
+    full_name: str
+    phone: str | None
+    role: UserRole
+    is_active: bool
+    created_at: datetime
+    last_login_at: datetime | None
+    wallet_balance: int = 0
+    numbers_count: int = 0
+    orders_count: int = 0
+
+
+class AdminUserUpdate(BaseModel):
+    role: UserRole | None = None
+    is_active: bool | None = None
+
+
+class AdminStats(BaseModel):
+    users: int
+    numbers_total: int
+    numbers_available: int
+    numbers_assigned: int
+    orders_open: int
+    orders_total: int
+    revenue_paid: int
+    deposits_success: int
+    currency: str
+    paystack_configured: bool
+    telecom_provider: str

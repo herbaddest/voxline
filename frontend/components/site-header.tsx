@@ -1,0 +1,105 @@
+"use client";
+
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { useEffect, useState } from "react";
+import { useAuth } from "@/lib/auth";
+import { Logo } from "./logo";
+import { ButtonLink, Container, cx } from "./ui";
+
+const NAV = [
+  { href: "/", label: "Home" },
+  { href: "/numbers", label: "Numbers" },
+  { href: "/progress", label: "Progress" },
+  { href: "/my-numbers", label: "My Numbers" },
+  { href: "/wallet", label: "Wallet" },
+  { href: "/account", label: "Account" },
+];
+
+function isActive(pathname: string, href: string) {
+  return href === "/" ? pathname === "/" : pathname === href || pathname.startsWith(href + "/");
+}
+
+export function SiteHeader() {
+  const pathname = usePathname();
+  const { user, loading } = useAuth();
+  const [open, setOpen] = useState(false);
+
+  useEffect(() => setOpen(false), [pathname]);
+
+  return (
+    <header className="border-b border-line bg-panel">
+      <Container className="flex h-14 items-center justify-between gap-6">
+        <div className="flex items-center gap-8">
+          <Logo />
+          <nav className="hidden items-center gap-1 md:flex">
+            {NAV.map((n) => (
+              <Link
+                key={n.href}
+                href={n.href}
+                className={cx(
+                  "rounded px-2.5 py-1.5 text-[13px] transition-colors",
+                  isActive(pathname, n.href) ? "bg-subtle font-medium text-ink" : "text-muted hover:text-ink",
+                )}
+              >
+                {n.label}
+              </Link>
+            ))}
+          </nav>
+        </div>
+        <div className="hidden items-center gap-2 md:flex">
+          {user?.role === "admin" && (
+            <Link href="/admin" className={cx("rounded px-2.5 py-1.5 text-[13px]", pathname.startsWith("/admin") ? "bg-subtle font-medium" : "text-muted hover:text-ink")}>
+              Admin
+            </Link>
+          )}
+          {!loading && !user && (
+            <>
+              <ButtonLink href="/login" variant="ghost" size="sm">
+                Sign in
+              </ButtonLink>
+              <ButtonLink href="/register" size="sm">
+                Create account
+              </ButtonLink>
+            </>
+          )}
+          {user && <span className="max-w-40 truncate text-[13px] text-muted">{user.full_name}</span>}
+        </div>
+        <button
+          className="rounded border border-line px-2.5 py-1 text-[13px] md:hidden"
+          onClick={() => setOpen((o) => !o)}
+          aria-expanded={open}
+          aria-label="Toggle menu"
+        >
+          {open ? "Close" : "Menu"}
+        </button>
+      </Container>
+      {open && (
+        <nav className="border-t border-line md:hidden">
+          <Container className="flex flex-col py-2">
+            {NAV.map((n) => (
+              <Link key={n.href} href={n.href} className={cx("rounded px-2 py-2.5 text-sm", isActive(pathname, n.href) ? "bg-subtle font-medium" : "text-ink")}>
+                {n.label}
+              </Link>
+            ))}
+            {user?.role === "admin" && (
+              <Link href="/admin" className="rounded px-2 py-2.5 text-sm">
+                Admin
+              </Link>
+            )}
+            {!loading && !user && (
+              <div className="mt-2 flex gap-2 border-t border-line pt-3">
+                <ButtonLink href="/login" variant="secondary" size="sm" className="flex-1">
+                  Sign in
+                </ButtonLink>
+                <ButtonLink href="/register" size="sm" className="flex-1">
+                  Create account
+                </ButtonLink>
+              </div>
+            )}
+          </Container>
+        </nav>
+      )}
+    </header>
+  );
+}

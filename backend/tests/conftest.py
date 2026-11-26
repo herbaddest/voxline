@@ -1,0 +1,128 @@
+import os
+
+os.environ["DATABASE_URL"] = os.environ.get("TEST_DATABASE_URL", "postgresql+psycopg://voxline:voxline@localhost:5432/voxline_test")
+os.environ["PAYSTACK_SECRET_KEY"] = "sk_test_voxline"
+
+import json  # noqa: E402
+
+import httpx  # noqa: E402
+import pytest  # noqa: E402
+from fastapi.testclient import TestClient  # noqa: E402
+
+import models  # noqa: E402,F401
+from core.config import settings  # noqa: E402
+from database import Base, SessionLocal, engine  # noqa: E402
+from main import app  # noqa: E402
+from middleware import security  # noqa: E402
+from models.number import Country, NumberStatus, PhoneNumber  # noqa: E402
+from models.user import User, UserRole  # noqa: E402
+from services.paystack_service import PaystackClient, get_client  # noqa: E402
+
+security.RATE_LIMITED.update({"/api/auth/login": (10_000, 60), "/api/auth/register": (10_000, 60)})
+
+
+class FakePaystack:
+    """In-memory stand-in for the Paystack API."""
+
+    def __init__(self):
+        self.transactions: dict[str, dict] = {}
+        self.verify_calls = 0
+
+    def handler(self, request: httpx.Request) -> httpx.Response:
+        assert request.headers["authorization"] == "Bearer sk_test_voxline"
+        if request.url.path == "/transaction/initialize":
+            body = json.loads(request.content)
+            self.transactions[body["reference"]] = {**body, "status": "abandoned"}
+            return httpx.Response(200, json={"status": True, "data": {
+                "authorization_url": f"https://checkout.paystack.com/{body['reference']}", "access_code": "ac_123",
+                "reference": body["reference"]}})
+        if request.url.path.startswith("/transaction/verify/"):
+            self.verify_calls += 1
+            ref = request.url.path.rsplit("/", 1)[1]
+            tx = self.transactions.get(ref)
+            if not tx:
+                return httpx.Response(400, json={"status": False, "message": "Transaction reference not found"})
+            return httpx.Response(200, json={"status": True, "data": {
+                "id": 1001, "status": tx["status"], "reference": ref, "amount": tx.get("paid_amount", tx["amount"]),
+                "currency": tx["currency"], "channel": "card", "paid_at": "2026-11-26T10:00:00Z", "gateway_response": "Approved"}})
+        return httpx.Response(404, json={"status": False})
+
+    def mark_paid(self, ref: str, amount: int | None = None):
+        self.transactions[ref]["status"] = "success"
+        if amount is not None:
+            self.transactions[ref]["paid_amount"] = amount
+
+
+@pytest.fixture()
+def paystack():
+    fake = FakePaystack()
+    app.dependency_overrides[get_client] = lambda: PaystackClient(secret_key="sk_test_voxline", base_url="https://api.paystack.co",
+                                                                   transport=httpx.MockTransport(fake.handler))
+    yield fake
+    app.dependency_overrides.pop(get_client, None)
+
+
+@pytest.fixture(autouse=True)
+def fresh_db():
+    Base.metadata.drop_all(engine)
+    Base.metadata.create_all(engine)
+    db = SessionLocal()
+    ke = Country(name="Kenya", iso_code="KE", dial_code="+254")
+    gb = Country(name="United Kingdom", iso_code="GB", dial_code="+44")
+    db.add_all([ke, gb])
+    db.flush()
+    db.add_all([
+        PhoneNumber(number="+254711000001", country_id=ke.id, price=50000, currency=settings.CURRENCY, billing_period_days=30),
+        PhoneNumber(number="+254711000002", country_id=ke.id, price=70000, currency=settings.CURRENCY, billing_period_days=30),
+        PhoneNumber(number="+447700000001", country_id=gb.id, price=120000, currency=settings.CURRENCY, billing_period_days=30),
+        PhoneNumber(number="+447700000009", country_id=gb.id, price=120000, currency=settings.CURRENCY, status=NumberStatus.inactive),
+    ])
+    db.commit()
+    db.close()
+    yield
+
+
+def _client() -> TestClient:
+    c = TestClient(app)
+    c.headers["X-Requested-With"] = "voxline"
+    return c
+
+
+@pytest.fixture()
+def client():
+    return _client()
+
+
+def register(c: TestClient, email="ann@example.com", password="secret123", name="Ann Wanjiru"):
+    r = c.post("/api/auth/register", json={"email": email, "password": password, "full_name": name})
+    assert r.status_code == 201, r.text
+    return r.json()
+
+
+@pytest.fixture()
+def user_client():
+    c = _client()
+    register(c)
+    return c
+
+
+@pytest.fixture()
+def admin_client():
+    c = _client()
+    register(c, email="admin@example.com", name="Admin")
+    db = SessionLocal()
+    u = db.query(User).filter_by(email="admin@example.com").one()
+    u.role = UserRole.admin
+    db.commit()
+    db.close()
+    return c
+
+
+def credit_wallet(c: TestClient, paystack: FakePaystack, amount_major: int):
+    r = c.post("/api/payments/paystack/initialize", json={"amount": amount_major})
+    assert r.status_code == 201, r.text
+    ref = r.json()["reference"]
+    paystack.mark_paid(ref)
+    r = c.get(f"/api/payments/paystack/verify/{ref}")
+    assert r.status_code == 200 and r.json()["status"] == "success", r.text
+    return ref

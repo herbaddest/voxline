@@ -1,0 +1,102 @@
+"use client";
+
+import Link from "next/link";
+import { useState } from "react";
+import { RequireAuth } from "@/components/require-auth";
+import { OrderStatusBadge, PaymentStatusBadge, ProgressSteps } from "@/components/status";
+import { ButtonLink, Container, EmptyState, ErrorText, IsoTag, Loading, PageHeader, Pagination, Panel, cx } from "@/components/ui";
+import { qs } from "@/lib/api";
+import { date, money, relative } from "@/lib/format";
+import { useApi } from "@/lib/use-api";
+import type { Order, Page } from "@/lib/types";
+
+const PAGE_SIZE = 10;
+
+function ProgressList() {
+  const [openOnly, setOpenOnly] = useState(false);
+  const [page, setPage] = useState(1);
+  const { data, error, loading } = useApi<Page<Order>>(`/api/progress${qs({ open_only: openOnly || undefined, page, page_size: PAGE_SIZE })}`);
+
+  return (
+    <Container className="py-8">
+      <PageHeader
+        title="Progress"
+        description="Track each number order from payment to activation."
+        action={
+          <div className="inline-flex rounded border border-line-strong bg-panel p-0.5 text-[13px]">
+            {[
+              ["All orders", false],
+              ["In progress", true],
+            ].map(([label, val]) => (
+              <button
+                key={String(label)}
+                onClick={() => {
+                  setOpenOnly(val as boolean);
+                  setPage(1);
+                }}
+                className={cx("rounded-sm px-3 py-1", openOnly === val ? "bg-subtle font-medium" : "text-muted")}
+              >
+                {label as string}
+              </button>
+            ))}
+          </div>
+        }
+      />
+      {error && <ErrorText>{error.message}</ErrorText>}
+      {loading && !data && <Loading />}
+      {data && data.items.length === 0 && (
+        <Panel padded={false}>
+          <EmptyState title={openOnly ? "No orders in progress" : "No orders yet"} action={<ButtonLink href="/numbers">Browse numbers</ButtonLink>}>
+            When you order a number, its progress appears here.
+          </EmptyState>
+        </Panel>
+      )}
+      {data && data.items.length > 0 && (
+        <Panel padded={false}>
+          <ul className="divide-y divide-line">
+            {data.items.map((o) => (
+              <li key={o.reference}>
+                <Link href={`/progress/${o.reference}`} className="block px-5 py-4 hover:bg-[#fbfaf8]">
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-mono text-[13px] text-muted">{o.reference}</span>
+                        <OrderStatusBadge status={o.status} />
+                        <PaymentStatusBadge status={o.payment_status} />
+                      </div>
+                      <div className="mt-1.5 flex items-center gap-2">
+                        <IsoTag iso={o.country_iso} />
+                        <span className="font-mono font-medium tabular">{o.number}</span>
+                        <span className="text-[13px] text-muted">· {o.country}</span>
+                      </div>
+                    </div>
+                    <div className="text-right text-[13px]">
+                      <p className="font-medium tabular">{money(o.amount, o.currency)}</p>
+                      <p className="text-muted">Ordered {date(o.created_at)}</p>
+                    </div>
+                  </div>
+                  <div className="mt-3">
+                    <ProgressSteps status={o.status} compact />
+                  </div>
+                  <p className="mt-2 text-xs text-muted">
+                    Updated {relative(o.status_updated_at)}
+                    {o.status_note && ` · ${o.status_note}`}
+                  </p>
+                </Link>
+              </li>
+            ))}
+          </ul>
+          <Pagination page={page} pageSize={PAGE_SIZE} total={data.total} onPage={setPage} />
+        </Panel>
+      )}
+    </Container>
+  );
+}
+
+export default function ProgressPage() {
+  return (
+    <RequireAuth>
+      <ProgressList />
+    </RequireAuth>
+  );
+}

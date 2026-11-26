@@ -1,0 +1,112 @@
+"use client";
+
+import Link from "next/link";
+import { use } from "react";
+import { RequireAuth } from "@/components/require-auth";
+import { ConnectionBadge, NumberStatusBadge } from "@/components/status";
+import { Container, Dl, EmptyState, ErrorText, IsoTag, Loading, Notice, Panel, PanelHeader } from "@/components/ui";
+import { NUMBER_TYPE_LABEL, date, dateTime, prettyNumber } from "@/lib/format";
+import { useApi } from "@/lib/use-api";
+import type { MyNumber } from "@/lib/types";
+
+type Features = { sms: { available: boolean; reason: string | null }; voice: { available: boolean; reason: string | null } };
+type Message = { id: number; sender: string; body: string; received_at: string };
+type Call = { id: number; direction: string; counterparty: string; status: string; duration_seconds: number; started_at: string };
+
+function Inbox({ id, available, reason }: { id: number; available: boolean; reason: string | null }) {
+  const msgs = useApi<Message[]>(available ? `/api/my-numbers/${id}/messages` : null);
+  if (!available) return <EmptyState title="SMS inbox unavailable">{reason}</EmptyState>;
+  if (msgs.loading) return <Loading />;
+  if (!msgs.data?.length) return <EmptyState title="No messages yet">Incoming SMS will appear here.</EmptyState>;
+  return (
+    <ul className="divide-y divide-line">
+      {msgs.data.map((m) => (
+        <li key={m.id} className="px-5 py-3">
+          <div className="flex justify-between text-[13px]"><span className="font-medium">{m.sender}</span><span className="text-muted">{dateTime(m.received_at)}</span></div>
+          <p className="mt-1 text-sm whitespace-pre-wrap">{m.body}</p>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function Calls({ id, available, reason }: { id: number; available: boolean; reason: string | null }) {
+  const calls = useApi<Call[]>(available ? `/api/my-numbers/${id}/calls` : null);
+  if (!available) return <EmptyState title="Calls unavailable">{reason}</EmptyState>;
+  if (calls.loading) return <Loading />;
+  if (!calls.data?.length) return <EmptyState title="No calls yet" />;
+  return (
+    <ul className="divide-y divide-line">
+      {calls.data.map((c) => (
+        <li key={c.id} className="flex justify-between px-5 py-3 text-sm">
+          <span>{c.direction === "inbound" ? "From" : "To"} {c.counterparty}</span>
+          <span className="text-muted">{c.status} · {Math.round(c.duration_seconds / 60)} min · {dateTime(c.started_at)}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function NumberDetail({ id }: { id: string }) {
+  const n = useApi<MyNumber>(`/api/my-numbers/${id}`);
+  const f = useApi<Features>(`/api/my-numbers/${id}/features`);
+
+  if (n.loading) return <Loading />;
+  if (n.error || !n.data) return <Container className="py-8"><ErrorText>{n.error?.status === 404 ? "Number not found." : n.error?.message}</ErrorText></Container>;
+  const num = n.data;
+
+  return (
+    <Container className="max-w-4xl py-8">
+      <Link href="/my-numbers" className="text-[13px] text-muted hover:text-ink">← My Numbers</Link>
+      <div className="mt-3 mb-6 flex flex-wrap items-center gap-2">
+        <IsoTag iso={num.country.iso_code} />
+        <h1 className="font-mono text-xl font-semibold tabular">{prettyNumber(num.number, num.country.dial_code)}</h1>
+        <NumberStatusBadge status={num.status} />
+        <ConnectionBadge status={num.connection_status} />
+      </div>
+
+      {num.connection_status !== "connected" && (
+        <Notice tone="warn" className="mb-6" title="Not connected to a telecom network">
+          This number is assigned to you, but it cannot receive SMS or calls until it is connected. We will notify you when that changes.
+        </Notice>
+      )}
+
+      <div className="grid gap-6 md:grid-cols-[1fr_300px]">
+        <div className="space-y-6">
+          <Panel padded={false}>
+            <PanelHeader title="SMS inbox" />
+            {f.data ? <Inbox id={num.id} available={f.data.sms.available} reason={f.data.sms.reason} /> : <Loading />}
+          </Panel>
+          {num.voice_capable && (
+            <Panel padded={false}>
+              <PanelHeader title="Calls" />
+              {f.data ? <Calls id={num.id} available={f.data.voice.available} reason={f.data.voice.reason} /> : <Loading />}
+            </Panel>
+          )}
+        </div>
+        <Panel className="h-fit">
+          <Dl
+            items={[
+              ["Country", num.country.name],
+              ["Type", NUMBER_TYPE_LABEL[num.number_type]],
+              ["Purchased", date(num.assigned_at)],
+              ["Expires", num.expires_at ? date(num.expires_at) : "No expiry"],
+              ["Supports", [num.sms_capable && "SMS", num.voice_capable && "Voice"].filter(Boolean).join(", ") || "—"],
+              ["Order", num.order_reference ? <Link key="o" href={`/progress/${num.order_reference}`} className="font-mono text-accent">{num.order_reference}</Link> : "—"],
+            ]}
+          />
+          <p className="mt-4 text-xs leading-relaxed text-muted">Renewal and porting options will be available here. Contact support if you need changes to this number.</p>
+        </Panel>
+      </div>
+    </Container>
+  );
+}
+
+export default function MyNumberPage({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = use(params);
+  return (
+    <RequireAuth>
+      <NumberDetail id={id} />
+    </RequireAuth>
+  );
+}
