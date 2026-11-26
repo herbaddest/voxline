@@ -5,6 +5,7 @@ import { Button, Container, Dl, EmptyState, ErrorText, Field, Input, Loading, No
 import { api, ApiError, qs } from "@/lib/api";
 import { dateTime, kes, rateLabel, usd } from "@/lib/format";
 import { useApi } from "@/lib/use-api";
+import { CreditPacks } from "@/components/admin/credit-packs";
 import type { Page, Pricing, PricingRate } from "@/lib/types";
 
 /** Live example of what a typical price becomes with the values in the form (display only; the backend does the real maths). */
@@ -25,6 +26,7 @@ export default function AdminPricingPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [saved, setSaved] = useState(false);
+  const [version, setVersion] = useState(0);
 
   useEffect(() => {
     if (current.data) {
@@ -47,6 +49,7 @@ export default function AdminPricingPage() {
       current.setData(out);
       setNote("");
       setSaved(true);
+      setVersion((v) => v + 1);
       history.reload();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Could not save the rate");
@@ -61,7 +64,7 @@ export default function AdminPricingPage() {
 
   return (
     <Container className="py-8">
-      <PageHeader title="Pricing" description="The USD/KES exchange rate and checkout fee used for every price on the site." />
+      <PageHeader title="Pricing" description="The USD/KES rate, the top-up fee and the credit packs customers can buy." />
       {current.error && <ErrorText>{current.error.message}</ErrorText>}
       {c?.source === "config" && (
         <Notice tone="warn" className="mb-6">
@@ -77,10 +80,10 @@ export default function AdminPricingPage() {
               <Field label="KES per 1 USD">
                 <Input required type="number" min="0.0001" step="0.0001" value={rate} onChange={(e) => setRate(e.target.value)} />
               </Field>
-              <Field label="Checkout fee (%)" hint="0 for none">
+              <Field label="Top-up fee (%)" hint="On credit purchases; 0 for none">
                 <Input type="number" min="0" max="50" step="0.01" value={feePercent} onChange={(e) => setFeePercent(e.target.value)} />
               </Field>
-              <Field label="Fixed fee (KES)" hint="Per order, 0 for none">
+              <Field label="Fixed fee (KES)" hint="Per top-up, 0 for none">
                 <Input type="number" min="0" step="0.01" value={feeFixed} onChange={(e) => setFeeFixed(e.target.value)} />
               </Field>
             </div>
@@ -88,14 +91,14 @@ export default function AdminPricingPage() {
               <Input maxLength={255} value={note} onChange={(e) => setNote(e.target.value)} placeholder="CBK indicative rate, 26 Nov" />
             </Field>
             <div className="rounded border border-line bg-[#fbfaf8] px-4 py-3 text-[13px]">
-              <p className="text-muted">Example with these values: an item priced at {usd(1000)}</p>
+              <p className="text-muted">Example with these values: a {usd(1000)} credit pack</p>
               <p className="mt-1 tabular">
-                {ex.fee > 0 ? <>{kes(ex.kesMinor)} + {kes(ex.fee)} fee = </> : null}<span className="font-medium">{kes(ex.total)} charged</span>
+                {ex.fee > 0 ? <>{kes(ex.kesMinor)} + {kes(ex.fee)} fee = </> : null}<span className="font-medium">{kes(ex.total)} charged by Paystack</span>
               </p>
             </div>
             <p className="text-xs leading-relaxed text-muted">
-              Changes apply to new orders and payments only. Each order keeps the rate it was placed at, so past prices never change. KES-priced items
-              are not affected by the rate; only their USD reference changes.
+              Customers pay for orders in credits (1 credit = $1), so the rate and fee only affect what a credit pack costs in KES. Each top-up keeps
+              the rate and fee it was bought at. KES-priced items are converted to credits at the current rate.
             </p>
             <div className="flex items-center gap-3">
               <Button type="submit" loading={busy}>Save rate</Button>
@@ -112,7 +115,7 @@ export default function AdminPricingPage() {
               <Dl
                 items={[
                   ["Exchange rate", <span key="r" className="font-medium tabular">{rateLabel(c.usd_kes_rate)}</span>],
-                  ["Checkout fee", c.fee_percent || c.fee_fixed ? [c.fee_percent ? `${c.fee_percent}%` : "", c.fee_fixed ? kes(c.fee_fixed) : ""].filter(Boolean).join(" + ") : "None"],
+                  ["Top-up fee", c.fee_percent || c.fee_fixed ? [c.fee_percent ? `${c.fee_percent}%` : "", c.fee_fixed ? kes(c.fee_fixed) : ""].filter(Boolean).join(" + ") : "None"],
                   ["Charged in", c.quote],
                   ["Last changed", c.updated_at ? dateTime(c.updated_at) : "Never (default)"],
                 ]}
@@ -121,6 +124,8 @@ export default function AdminPricingPage() {
           </div>
         </Panel>
       </div>
+
+      <CreditPacks version={version} />
 
       <Panel className="mt-6">
         <PanelHeader title="History" />

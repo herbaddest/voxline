@@ -12,9 +12,7 @@ from models.number_service import DeliveryMethod, NumberMode
 from services.orders.base import OrderRequest
 from services.orders.registry import get_handler
 from schemas.orders import OrderCreate, OrderOut, QuoteOut
-from schemas.wallet import DepositInitOut
-from services import paystack_service, pricing
-from services.paystack_service import PaystackClient, get_client
+from services import pricing
 from services.orders import service as order_service
 
 router = APIRouter(prefix="/api", tags=["Orders & Progress"])
@@ -31,7 +29,7 @@ def _request(data) -> OrderRequest:
 
 
 @router.get("/orders/quote", response_model=QuoteOut,
-            summary="Price breakdown at the current rate: USD reference, KES price, fees, KES total. "
+            summary="Price in credits (USD) with the KES reference at the current rate. "
                     "Proxies/RDPs: item_id. Numbers: number_service + country + mode (+ rental_days).")
 def quote(service_type: ServiceType, item_id: int | None = None, number_service: str | None = None,
           country: str | None = Query(None, min_length=2, max_length=2), mode: NumberMode | None = None,
@@ -40,11 +38,10 @@ def quote(service_type: ServiceType, item_id: int | None = None, number_service:
                        rental_days=rental_days, delivery=delivery)
     price, currency = get_handler(service_type).price(db, req)
     rate = pricing.current_rate(db)
-    q = pricing.quote(price, currency, rate)
-    return QuoteOut(service_type=service_type, item_id=item_id, list_price=q.list_price, list_currency=q.list_currency,
-                    price_usd=q.price_usd, price_kes=q.price_kes, fee_amount=q.fee_amount, fee_percent=float(rate.fee_percent),
-                    fee_fixed=rate.fee_fixed, total=q.total, currency=pricing.SETTLEMENT, fx_rate=float(rate.usd_kes),
-                    rate_updated_at=rate.updated_at)
+    usd, kes = pricing.dual(price, currency, rate)
+    return QuoteOut(service_type=service_type, item_id=item_id, list_price=price, list_currency=currency.upper(),
+                    price_usd=usd, price_kes=kes, fee_amount=0, fee_percent=0, fee_fixed=0, total=usd,
+                    currency=pricing.CREDITS, fx_rate=float(rate.usd_kes), rate_updated_at=rate.updated_at)
 
 
 @router.post("/orders", response_model=OrderOut, status_code=status.HTTP_201_CREATED,
@@ -64,28 +61,15 @@ def create_order(data: OrderCreate, user: User = Depends(get_current_user), db: 
     return order_out(_load(db, order.id))
 
 
-@router.post("/orders/{reference}/pay", response_model=OrderOut, summary="Pay a pending order from wallet balance")
+@router.post("/orders/{reference}/pay", response_model=OrderOut, summary="Pay a pending order with credits")
 def pay_order(reference: str, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     order = order_service.pay_order_from_wallet(db, user, reference)
     db.commit()
     return order_out(_load(db, order.id))
 
 
-@router.post("/orders/{reference}/paystack", response_model=DepositInitOut, status_code=status.HTTP_201_CREATED,
-             summary="Pay a pending order with Paystack (charges the order's KES total)")
-def pay_with_paystack(reference: str, user: User = Depends(get_current_user), db: Session = Depends(get_db),
-                      client: PaystackClient = Depends(get_client)):
-    order = order_service.get_user_order(db, user, reference, lock=True)
-    try:
-        tx = paystack_service.initialize_order_payment(db, client, user, order)
-    except order_service.ReservationExpired:
-        db.commit()
-        raise
-    db.commit()
-    return DepositInitOut(reference=tx.reference, authorization_url=tx.authorization_url, access_code=tx.access_code)
-
-
-@router.post("/orders/{reference}/cancel", response_model=OrderOut, summary="Cancel an unpaid order")
+@router.post("/orders/{reference}/cancel", response_model=OrderOut,
+             summary="Cancel an unpaid order, or an active number activation that hasn't received a code (refunds the credits)")
 def cancel_order(reference: str, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     order = order_service.cancel_by_user(db, user, reference)
     db.commit()

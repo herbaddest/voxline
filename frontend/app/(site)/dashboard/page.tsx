@@ -6,7 +6,7 @@ import { RequireAuth } from "@/components/require-auth";
 import { OrderStatusBadge, ServiceTypeBadge } from "@/components/status";
 import { ButtonLink, Container, ErrorText, IsoTag, Loading, Notice, Panel, PanelHeader, cx } from "@/components/ui";
 import { useAuth } from "@/lib/auth";
-import { date, kes, prettyNumber, relative, usd } from "@/lib/format";
+import { amount, credits, date, kes, prettyNumber, relative } from "@/lib/format";
 import { labelClass } from "@/lib/services";
 import type { MyNumber, MyProxy, MyRDP, Order, Page, Wallet, WalletEntry } from "@/lib/types";
 import { useApi } from "@/lib/use-api";
@@ -80,13 +80,13 @@ function Dashboard() {
       </div>
 
       <section className="grid gap-px overflow-hidden rounded-md border border-line bg-line sm:grid-cols-3">
-        <Stat label="Wallet balance" href="/wallet" link="Add funds">
+        <Stat label="Credits" href="/wallet" link="Top up">
           {wallet.error ? (
             <ErrorText>{wallet.error.message}</ErrorText>
           ) : wallet.data ? (
             <>
-              <p className="text-xl font-semibold tabular">{kes(wallet.data.balance)}</p>
-              <p className="text-xs text-muted tabular">≈ {usd(wallet.data.balance_usd)} at today&apos;s rate</p>
+              <p className="text-xl font-semibold tabular">{credits(wallet.data.balance)}</p>
+              <p className="text-xs text-muted tabular">≈ {kes(wallet.data.balance_kes)} at today&apos;s rate</p>
             </>
           ) : (
             <p className="text-xl text-muted">—</p>
@@ -155,7 +155,7 @@ function Dashboard() {
                       </div>
                       <p className="mt-0.5 text-xs text-muted">Updated {relative(o.status_updated_at)}</p>
                     </div>
-                    <Price usd={o.price_usd} kes={o.amount} size="sm" align="right" />
+                    <Price usd={o.price_usd} kes={o.price_kes} size="sm" align="right" />
                   </Link>
                 </li>
               ))}
@@ -182,7 +182,7 @@ function Dashboard() {
           </Panel>
 
           <Panel padded={false}>
-            <PanelHeader title="Recent wallet activity" action={<Link href="/wallet" className="text-[13px] text-accent hover:text-accent-dark">Wallet →</Link>} />
+            <PanelHeader title="Recent credit activity" action={<Link href="/wallet" className="text-[13px] text-accent hover:text-accent-dark">Credits →</Link>} />
             {ledger.error ? (
               <div className="p-5"><ErrorText>{ledger.error.message}</ErrorText></div>
             ) : !ledger.data ? (
@@ -190,7 +190,7 @@ function Dashboard() {
             ) : ledger.data.items.length === 0 ? (
               <div className="px-5 py-6 text-center">
                 <p className="text-[13px] text-muted">No activity yet.</p>
-                <ButtonLink href="/wallet" size="sm" variant="secondary" className="mt-3">Add funds</ButtonLink>
+                <ButtonLink href="/wallet" size="sm" variant="secondary" className="mt-3">Top up credits</ButtonLink>
               </div>
             ) : (
               <ul className="divide-y divide-line">
@@ -201,7 +201,7 @@ function Dashboard() {
                       <p className="text-xs text-muted">{date(e.created_at)}</p>
                     </div>
                     <span className={cx("whitespace-nowrap text-[13px] font-medium tabular", e.entry_type === "credit" ? "text-ok" : "text-ink")}>
-                      {e.entry_type === "credit" ? "+" : "−"}{kes(e.amount)}
+                      {e.entry_type === "credit" ? "+" : "−"}{amount(e.amount, e.currency)}
                     </span>
                   </li>
                 ))}

@@ -6,10 +6,9 @@ import { Suspense } from "react";
 import { RequireAuth } from "@/components/require-auth";
 import { ConnectionBadge, NumberStatusBadge, ServiceStatusBadge } from "@/components/status";
 import { ButtonLink, Container, EmptyState, ErrorText, IsoTag, Loading, PageHeader, Panel, Table, Td, Th, cx } from "@/components/ui";
-import { OS_FAMILY_LABEL, PROTOCOL_LABEL, IP_TYPE_LABEL, IP_VERSION_LABEL, date, prettyNumber, MODE_LABEL, DELIVERY_LABEL, dateTime } from "@/lib/format";
+import { OS_FAMILY_LABEL, PROTOCOL_LABEL, IP_TYPE_LABEL, IP_VERSION_LABEL, credits, date, prettyNumber, MODE_LABEL, DELIVERY_LABEL, dateTime } from "@/lib/format";
 import { useApi } from "@/lib/use-api";
 import type { MyNumber, MyProxy, MyRDP } from "@/lib/types";
-import { Price } from "@/components/price";
 
 const TABS = [
   ["numbers", "My Numbers"],
@@ -31,8 +30,9 @@ function Expires({ at }: { at: string | null }) {
   return <>{at ? date(at) : "—"}</>;
 }
 
-function Paid({ usd, kes }: { usd: number | null; kes: number | null }) {
-  return usd === null || kes === null ? <span className="text-muted">—</span> : <Price usd={usd} kes={kes} size="sm" />;
+/** What the order cost, in credits ($). */
+function Paid({ usd }: { usd: number | null; kes?: number | null }) {
+  return usd === null ? <span className="text-muted">—</span> : <span className="tabular">{credits(usd)}</span>;
 }
 
 function NumbersTab() {

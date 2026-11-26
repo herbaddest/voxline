@@ -48,16 +48,16 @@ def test_catalogue_shows_both_currencies_and_sorts_by_value(client, usd_proxy):
 
 
 def test_order_freezes_rate_and_admin_rate_change_applies_to_new_orders(user_client, admin_client, paystack, usd_proxy):
-    usd_id, _ = usd_proxy
-    credit_wallet(user_client, paystack, 2000)
+    usd_id, kes_id = usd_proxy
+    credit_wallet(user_client, paystack, 20)
     q = user_client.get("/api/orders/quote", params={"service_type": "proxy", "item_id": usd_id}).json()
-    assert (q["price_usd"], q["price_kes"], q["fee_amount"], q["total"], q["currency"]) == (385, 50012, 0, 50012, "KES")
+    assert (q["price_usd"], q["price_kes"], q["fee_amount"], q["total"], q["currency"]) == (385, 50012, 0, 385, "USD")
 
     o1 = user_client.post("/api/orders", json={"service_type": "proxy", "item_id": usd_id}).json()
-    assert o1["status"] == "payment_confirmed"
-    assert (o1["amount"], o1["currency"], o1["list_price"], o1["list_currency"], o1["price_usd"], o1["fx_rate"]) == \
-        (50012, "KES", 385, "USD", 385, 129.9)
-    assert user_client.get("/api/wallet").json()["balance"] == 200000 - 50012
+    assert o1["status"] == "payment_confirmed" and o1["payment_method"] == "credits"
+    assert (o1["amount"], o1["currency"], o1["list_price"], o1["list_currency"], o1["price_kes"], o1["fx_rate"]) == \
+        (385, "USD", 385, "USD", 50012, 129.9)
+    assert user_client.get("/api/wallet").json()["balance"] == 2000 - 385
 
     # Only admins may change the rate
     assert user_client.post("/api/admin/pricing", json={"usd_kes_rate": "140"}).status_code == 403
@@ -65,12 +65,12 @@ def test_order_freezes_rate_and_admin_rate_change_applies_to_new_orders(user_cli
     assert r.status_code == 200 and r.json()["usd_kes_rate"] == 140.0 and r.json()["source"] == "admin"
     assert client_get_public_rate(user_client) == 140.0
 
-    o2 = user_client.post("/api/orders", json={"service_type": "proxy", "item_id": usd_id}).json()
-    # $3.85 × 140 = KES 539.00; fee 2% = 10.78 + 5.00 fixed
-    assert (o2["price_kes"], o2["fee_amount"], o2["amount"], o2["fx_rate"]) == (53900, 1078 + 500, 53900 + 1578, 140.0)
+    # A KES-priced item costs its USD equivalent in credits at the new rate; fees only apply to top-ups
+    o2 = user_client.post("/api/orders", json={"service_type": "proxy", "item_id": kes_id}).json()
+    assert (o2["amount"], o2["currency"], o2["price_kes"], o2["fee_amount"], o2["fx_rate"]) == (286, "USD", 40000, 0, 140.0)
     # The first order keeps its historical pricing
     again = user_client.get(f"/api/progress/{o1['reference']}").json()
-    assert (again["amount"], again["fx_rate"]) == (50012, 129.9)
+    assert (again["amount"], again["fx_rate"]) == (385, 129.9)
 
     hist = admin_client.get("/api/admin/pricing/history").json()
     assert hist["total"] == 1 and hist["items"][0]["created_by_email"] == "admin@example.com"
@@ -96,63 +96,26 @@ def test_admin_can_price_products_in_usd(admin_client):
     assert bad.status_code == 422
 
 
-def test_paystack_order_payment_marks_paid_only_after_verification(user_client, paystack, usd_proxy):
+def test_topup_stores_rate_and_fee(user_client, admin_client, paystack):
+    admin_client.post("/api/admin/pricing", json={"usd_kes_rate": "130.00", "fee_percent": "1", "fee_fixed": 1000})
+    ref = credit_wallet(user_client, paystack, 10)
+    tx = user_client.get("/api/wallet/transactions").json()["items"][0]
+    # $10 → KES 1,300.00 + 1% (13.00) + KES 10.00 fixed
+    assert (tx["amount"], tx["fee_amount"], tx["amount_usd"], tx["fx_rate"]) == (130000 + 1300 + 1000, 2300, 1000, 130.0)
+    assert paystack.transactions[ref]["amount"] == 132300
+    assert user_client.get("/api/wallet").json()["balance"] == 1000      # the fee never reduces credits
+
+
+def test_legacy_kes_order_refunds_in_credits_at_its_own_rate(user_client, admin_client, paystack, usd_proxy):
+    """Orders placed before credits were charged in KES; refunding them converts at the order's stored rate."""
     usd_id, _ = usd_proxy
+    credit_wallet(user_client, paystack, 10)
     o = user_client.post("/api/orders", json={"service_type": "proxy", "item_id": usd_id}).json()
-    assert o["status"] == "pending"  # empty wallet
-
-    r = user_client.post(f"/api/orders/{o['reference']}/paystack")
-    assert r.status_code == 201, r.text
-    ref = r.json()["reference"]
-    assert paystack.transactions[ref]["amount"] == o["amount"] and paystack.transactions[ref]["currency"] == "KES"
-
-    # Not paid on Paystack yet: verifying must not mark the order paid
-    assert user_client.get(f"/api/payments/paystack/verify/{ref}").json()["status"] == "pending"
-    assert user_client.get(f"/api/progress/{o['reference']}").json()["payment_status"] == "unpaid"
-
-    paystack.mark_paid(ref)
-    tx = user_client.get(f"/api/payments/paystack/verify/{ref}").json()
-    assert tx["status"] == "success" and tx["order_reference"] == o["reference"] and tx["purpose"] == "order_payment"
-    assert tx["fx_rate"] == 129.9 and tx["amount_usd"] == 385
-    paid = user_client.get(f"/api/progress/{o['reference']}").json()
-    assert (paid["status"], paid["payment_status"], paid["payment_method"]) == ("payment_confirmed", "paid", "paystack")
-    assert user_client.get("/api/wallet").json()["balance"] == 0      # credited then debited
-    # Repeat verification is a no-op
-    user_client.get(f"/api/payments/paystack/verify/{ref}")
-    assert user_client.get("/api/wallet").json()["balance"] == 0
-
-
-def test_paystack_order_payment_amount_mismatch_is_not_paid(user_client, paystack, usd_proxy):
-    usd_id, _ = usd_proxy
-    o = user_client.post("/api/orders", json={"service_type": "proxy", "item_id": usd_id}).json()
-    ref = user_client.post(f"/api/orders/{o['reference']}/paystack").json()["reference"]
-    paystack.mark_paid(ref, amount=100)
-    assert user_client.get(f"/api/payments/paystack/verify/{ref}").json()["status"] == "failed"
-    assert user_client.get(f"/api/progress/{o['reference']}").json()["payment_status"] == "unpaid"
-    assert user_client.get("/api/wallet").json()["balance"] == 0
-
-
-def test_paystack_payment_after_reservation_expired_keeps_funds_in_wallet(user_client, paystack, usd_proxy):
-    usd_id, _ = usd_proxy
-    o = user_client.post("/api/orders", json={"service_type": "proxy", "item_id": usd_id}).json()
-    ref = user_client.post(f"/api/orders/{o['reference']}/paystack").json()["reference"]
     db = SessionLocal()
-    from datetime import timedelta
-    from core.time import utcnow
     order = db.query(Order).filter_by(reference=o["reference"]).one()
-    order.reserved_until = utcnow() - timedelta(minutes=1)
+    order.amount, order.currency, order.fx_rate = 50012, "KES", Decimal("129.90")
     db.commit()
     db.close()
-    paystack.mark_paid(ref)
-    assert user_client.get(f"/api/payments/paystack/verify/{ref}").json()["status"] == "success"
-    after = user_client.get(f"/api/progress/{o['reference']}").json()
-    assert after["status"] == "cancelled" and after["payment_status"] == "unpaid"
-    assert user_client.get("/api/wallet").json()["balance"] == o["amount"]   # nothing lost
-
-
-def test_cannot_start_paystack_for_someone_elses_order(user_client, paystack, usd_proxy):
-    usd_id, _ = usd_proxy
-    o = user_client.post("/api/orders", json={"service_type": "proxy", "item_id": usd_id}).json()
-    other = _client()
-    register(other, email="eve@example.com")
-    assert other.post(f"/api/orders/{o['reference']}/paystack").status_code == 404
+    oid = next(x["id"] for x in admin_client.get("/api/admin/orders").json()["items"] if x["reference"] == o["reference"])
+    assert admin_client.patch(f"/api/admin/orders/{oid}/status", json={"status": "cancelled"}).json()["payment_status"] == "refunded"
+    assert user_client.get("/api/wallet").json()["balance"] == 1000      # 615 left + 385 refunded

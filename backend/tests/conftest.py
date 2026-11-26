@@ -134,8 +134,23 @@ def admin_client():
     return c
 
 
-def credit_wallet(c: TestClient, paystack: FakePaystack, amount_major: int):
-    r = c.post("/api/payments/paystack/initialize", json={"amount": amount_major})
+def pack_id(usd_major: int) -> int:
+    """ID of a credit pack worth `usd_major` dollars (created if needed)."""
+    from models.credit_pack import CreditPack
+    db = SessionLocal()
+    pack = db.query(CreditPack).filter_by(credits=usd_major * 100).first()
+    if pack is None:
+        pack = CreditPack(credits=usd_major * 100)
+        db.add(pack)
+        db.commit()
+    pid = pack.id
+    db.close()
+    return pid
+
+
+def credit_wallet(c: TestClient, paystack: FakePaystack, usd_major: int):
+    """Buy `usd_major` dollars of credits through the (fake) Paystack flow."""
+    r = c.post("/api/payments/paystack/initialize", json={"pack_id": pack_id(usd_major)})
     assert r.status_code == 201, r.text
     ref = r.json()["reference"]
     paystack.mark_paid(ref)

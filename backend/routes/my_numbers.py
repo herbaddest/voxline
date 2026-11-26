@@ -5,7 +5,8 @@ from sqlalchemy.orm import Session, joinedload
 from core.deps import get_current_user
 from database import get_db
 from models.number import NumberStatus, PhoneNumber
-from models.order import Order, OrderStatus
+from models.order import NumberMode, Order, OrderStatus
+from core.time import utcnow
 from models.user import User
 from schemas.numbers import MyNumberOut
 from services.orders import service as order_service
@@ -36,6 +37,9 @@ def _out(db: Session, n: PhoneNumber, user: User) -> MyNumberOut:
         out.number_mode = o.number_mode.value if o.number_mode else None
         out.delivery_method = o.delivery_method.value if o.delivery_method else None
         out.activation_expires_at = o.activation_expires_at
+        if o.number_mode == NumberMode.activation and o.status == OrderStatus.active:
+            out.code_received = codes.code_received(db, o)
+            out.can_cancel = not out.code_received and (o.activation_expires_at is None or o.activation_expires_at > utcnow())
         if o.number_service is not None:
             out.number_service, out.number_service_general = o.number_service.name, o.number_service.is_general
     return out

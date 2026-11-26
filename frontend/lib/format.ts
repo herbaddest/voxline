@@ -19,7 +19,18 @@ export function usd(minor: number): string {
   return `$${(minor / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} USD`;
 }
 
-/** "KES 500.00" — the settlement currency (what Paystack / the wallet charge). */
+/** "$12.50" — a credit amount (1 credit = 1 USD). */
+export function credits(minor: number): string {
+  const sign = minor < 0 ? "-" : "";
+  return `${sign}$${(Math.abs(minor) / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+}
+
+/** An amount in its own currency: credits for USD, "KES 1,299.00" for KES (older records). */
+export function amount(minor: number, currency: string): string {
+  return currency === "USD" ? credits(minor) : kes(minor);
+}
+
+/** "KES 500.00" — the settlement currency (what Paystack charges for credit packs). */
 export function kes(minor: number): string {
   return `KES ${(minor / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }

@@ -8,8 +8,8 @@ import type { NumberServiceSummary, Page, ProxyProduct, RDPPlan } from "@/lib/ty
 export const dynamic = "force-dynamic";
 
 const STEPS = [
-  ["Create an account and add funds", "Top up your wallet through Paystack. The balance changes only after the payment is verified."],
-  ["Choose a service", "Pick a number for WhatsApp, Telegram or general use, a proxy or an RDP plan. You see the price in USD and the exact amount charged in KES before you pay."],
+  ["Create an account and buy credits", "Credits are sold in packs through Paystack (card, M-Pesa, bank). 1 credit = $1, added only after the payment is verified."],
+  ["Choose a service", "Pick a number for WhatsApp, Telegram or general use, a proxy or an RDP plan, and pay with credits. A number is shown straight away so you can request your code."],
   ["Track it and get access", "Each order shows its progress step by step. Once it is ready, access details appear in your account, visible only to you."],
 ];
 
@@ -69,8 +69,8 @@ export default async function LandingPage() {
       <section className="max-w-2xl">
         <h1 className="text-2xl font-semibold tracking-tight sm:text-[28px]">Virtual numbers, proxies and RDP servers.</h1>
         <p className="mt-3 text-[15px] leading-relaxed text-muted">
-          Order what you need, pay from one prepaid wallet, and follow each order until it is ready. Prices are shown in USD with the
-          amount charged in Kenyan Shillings.
+          Buy credits once, pay for what you need with them, and follow each order until it is ready. Prices are in USD credits; Paystack
+          charges credit packs in Kenyan Shillings.
         </p>
         <div className="mt-6 flex flex-wrap gap-2">
           <ButtonLink href="/register">Create an account</ButtonLink>

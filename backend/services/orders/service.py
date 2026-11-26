@@ -5,11 +5,14 @@ Lifecycle
        │                    │                   │            │
        └──────────────▶ cancelled / failed ◀────┴────────────┘
 
-* `pending → payment_confirmed` happens ONLY through a successful wallet debit. A direct Paystack
-  payment is first verified server-to-server, credited to the wallet, then debited here.
+* `pending → payment_confirmed` happens ONLY through a successful debit of the customer's credits
+  (1 credit = $1). Credits are bought in packs through Paystack (verified server-side); orders
+  themselves are never paid with Paystack directly.
 * Prices are converted once, at order time, by services/pricing.py and frozen on the order
-  (list price + currency, USD, KES, fee, rate).
-* Cancelling/failing a paid order before it becomes active refunds the wallet automatically.
+  (list price + currency, USD charged in credits, KES reference, rate).
+* Instant categories (numbers) go payment_confirmed → processing → active in the same request, so
+  the customer sees the number immediately.
+* Cancelling/failing a paid order before it becomes active refunds the credits automatically.
 * Unpaid orders release their item after ORDER_RESERVATION_MINUTES.
 * Category-specific work (reserving a number, decrementing proxy stock, delivering RDP
   credentials, …) is delegated to the category's ServiceHandler (services/orders/registry.py).
@@ -96,13 +99,13 @@ def create_order(db: Session, user: User, service_type: ServiceType, req: OrderR
     reserved_until = utcnow() + timedelta(minutes=settings.ORDER_RESERVATION_MINUTES)
     item = handler.reserve(db, user, req, reserved_until)
     rate = pricing.current_rate(db)
-    q = pricing.quote(item.amount, item.currency, rate)
+    price_usd, price_kes = pricing.dual(item.amount, item.currency, rate)
 
     order = Order(
         reference=_new_reference(db), user_id=user.id, service_type=service_type, item_label=item.label,
         item_detail=item.detail, country_snapshot=item.country_name, country_iso=item.country_iso,
-        amount=q.total, currency=pricing.SETTLEMENT, list_price=q.list_price, list_currency=q.list_currency,
-        price_usd=q.price_usd, price_kes=q.price_kes, fee_amount=q.fee_amount, fx_rate=rate.usd_kes,
+        amount=price_usd, currency=pricing.CREDITS, list_price=item.amount, list_currency=item.currency.upper(),
+        price_usd=price_usd, price_kes=price_kes, fee_amount=0, fx_rate=rate.usd_kes,
         pricing_rate_id=rate.id, billing_period_days=item.period_days,
         status=OrderStatus.pending, payment_status=PaymentStatus.unpaid, reserved_until=reserved_until,
         status_note="Awaiting payment", **item.order_fields,
@@ -135,44 +138,54 @@ def pay_order_from_wallet(db: Session, user: User, reference: str) -> Order:
     except ReservationExpired:
         db.commit()
         raise
-    return _settle_from_wallet(db, order, user.id, "Paid from wallet balance.")
-
-
-def pay_order_after_gateway(db: Session, order_id: int, gateway_reference: str) -> Order:
-    """Called only after Paystack has been verified server-side and the wallet credited."""
-    order = db.scalar(select(Order).where(Order.id == order_id).with_for_update())
-    if order is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Order not found")
-    ensure_payable(db, order)
-    order.payment_method = "paystack"
-    return _settle_from_wallet(db, order, None, f"Paid with Paystack (verified, ref {gateway_reference}).")
+    return _settle_from_wallet(db, order, user.id, "Paid with credits.")
 
 
 def _settle_from_wallet(db: Session, order: Order, actor_id: int | None, note: str) -> Order:
     wallet = wallet_service.lock_wallet(db, order.user_id)
-    wallet_service.ensure_currency(wallet, order.currency)
     try:
-        wallet_service.debit(db, wallet, order.amount, WalletEntryKind.order_payment, f"PAY-{order.reference}",
-                             f"Payment for {order.item_label} (order {order.reference})", order_id=order.id, actor_id=actor_id)
+        wallet_service.debit(db, wallet, wallet_service.order_credits(order), WalletEntryKind.order_payment,
+                             f"PAY-{order.reference}", f"{order.item_label} (order {order.reference})",
+                             order_id=order.id, actor_id=actor_id)
     except wallet_service.InsufficientFunds:
-        raise HTTPException(status.HTTP_402_PAYMENT_REQUIRED, "Insufficient wallet balance. Add funds and try again.")
+        raise HTTPException(status.HTTP_402_PAYMENT_REQUIRED, "Not enough credits. Top up and try again.")
 
-    get_handler(order.service_type).on_paid(db, order)
+    handler = get_handler(order.service_type)
+    handler.on_paid(db, order)
+    order.payment_method = "credits"
     order.payment_status = PaymentStatus.paid
     order.paid_at = utcnow()
     order.reserved_until = None
     _event(db, order, OrderStatus.payment_confirmed, note, actor_id)
-    _notify_status(db, order)
+    if handler.instant_activation:
+        _event(db, order, OrderStatus.processing, handler.on_processing(db, order), None)
+        _event(db, order, OrderStatus.active, handler.on_active(db, order), None)
+    _notify_status(db, order, order.status_note if handler.instant_activation else None)
     return order
+
+
+def _refund(db: Session, order: Order, description: str, actor_id: int | None = None) -> None:
+    wallet = wallet_service.lock_wallet(db, order.user_id)
+    wallet_service.credit(db, wallet, wallet_service.order_credits(order), WalletEntryKind.refund, f"REF-{order.reference}",
+                          description, order_id=order.id, actor_id=actor_id)
+    order.payment_status = PaymentStatus.refunded
 
 
 def cancel_by_user(db: Session, user: User, reference: str) -> Order:
+    """Unpaid orders: release the reservation. Active activations with no code yet: refund and release."""
     order = get_user_order(db, user, reference, lock=True)
-    if order.status != OrderStatus.pending:
-        raise HTTPException(status.HTTP_409_CONFLICT, "Only unpaid orders can be cancelled. Contact support for paid orders.")
-    get_handler(order.service_type).on_cancelled(db, order, was_active=False)
-    _event(db, order, OrderStatus.cancelled, "Cancelled by customer.", user.id)
-    return order
+    handler = get_handler(order.service_type)
+    if order.status == OrderStatus.pending:
+        handler.on_cancelled(db, order, was_active=False)
+        _event(db, order, OrderStatus.cancelled, "Cancelled by customer.", user.id)
+        return order
+    if order.status == OrderStatus.active and order.payment_status == PaymentStatus.paid:
+        handler.customer_cancel(db, order)   # raises 409 when not allowed
+        _refund(db, order, f"Refund for order {order.reference}: cancelled before a code arrived", user.id)
+        _event(db, order, OrderStatus.cancelled, "Cancelled by customer before a code arrived. Credits refunded.", user.id)
+        _notify_status(db, order, None)
+        return order
+    raise HTTPException(status.HTTP_409_CONFLICT, "This order can't be cancelled. Contact support.")
 
 
 def admin_set_status(db: Session, order_id: int, new_status: OrderStatus, note: str | None, admin: User) -> Order:
@@ -195,12 +208,9 @@ def admin_set_status(db: Session, order_id: int, new_status: OrderStatus, note: 
         handler.on_completed(db, order)
     elif new_status in (OrderStatus.cancelled, OrderStatus.failed):
         was_active = order.status == OrderStatus.active
-        if order.payment_status == PaymentStatus.paid and not was_active:
-            wallet = wallet_service.lock_wallet(db, order.user_id)
-            wallet_service.credit(db, wallet, order.amount, WalletEntryKind.refund, f"REF-{order.reference}",
-                                  f"Refund for order {order.reference}", order_id=order.id, actor_id=admin.id)
-            order.payment_status = PaymentStatus.refunded
-            auto_note = "Payment refunded to wallet."
+        if order.payment_status == PaymentStatus.paid and (not was_active or handler.refundable_when_active(db, order)):
+            _refund(db, order, f"Refund for order {order.reference}", admin.id)
+            auto_note = "Credits refunded."
         handler.on_cancelled(db, order, was_active=was_active)
 
     full_note = " ".join(p for p in (note, auto_note) if p) or None
@@ -245,12 +255,9 @@ def close_activations(db: Session) -> int:
             if used:
                 _event(db, order, OrderStatus.completed, "Activation window closed. The number has been released.", None)
             else:
-                wallet = wallet_service.lock_wallet(db, order.user_id)
-                wallet_service.credit(db, wallet, order.amount, WalletEntryKind.refund, f"REF-{order.reference}",
-                                      f"Refund for order {order.reference}: no code received", order_id=order.id)
-                order.payment_status = PaymentStatus.refunded
+                _refund(db, order, f"Refund for order {order.reference}: no code received")
                 _event(db, order, OrderStatus.failed,
-                       f"No code arrived within {settings.ACTIVATION_WINDOW_MINUTES} minutes. Payment refunded to wallet.", None)
+                       f"No code arrived within {settings.ACTIVATION_WINDOW_MINUTES} minutes. Credits refunded.", None)
             _notify_status(db, order, order.status_note if not used else None)
             count += 1
     db.flush()

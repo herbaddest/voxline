@@ -125,6 +125,8 @@ export interface MyNumber {
   number_mode: NumberMode | null;
   delivery_method: DeliveryMethod | null;
   activation_expires_at: string | null;
+  code_received: boolean;
+  can_cancel: boolean;
   telecom_connected: boolean;
 }
 
@@ -373,11 +375,31 @@ export interface RDPCredentials {
   password: string;
 }
 
+/** Credits: 1 credit = 1 US dollar, amounts in USD cents. */
 export interface Wallet {
   balance: number;
   currency: string;
-  balance_usd: number;
+  balance_kes: number;
   updated_at: string;
+}
+
+export interface CreditPack {
+  id: number;
+  credits: number;
+  label: string | null;
+  price_kes: number;
+  fee_amount: number;
+  total: number;
+  fx_rate: number;
+}
+
+export interface AdminCreditPack {
+  id: number;
+  credits: number;
+  label: string | null;
+  is_active: boolean;
+  sort_order: number;
+  created_at: string;
 }
 
 export interface WalletEntry {
@@ -401,6 +423,7 @@ export interface Transaction {
   amount: number;
   currency: string;
   amount_usd: number | null;
+  fee_amount: number;
   fx_rate: number | null;
   order_reference: string | null;
   status: TransactionStatus;
@@ -427,8 +450,7 @@ export interface PaymentConfig {
   gateway: string;
   configured: boolean;
   currency: string;
-  min_deposit: number;
-  max_deposit: number;
+  credit_currency: string;
   public_key: string | null;
 }
 
@@ -459,6 +481,8 @@ export interface AdminStats {
   orders_total: number;
   revenue_paid: number;
   deposits_success: number;
+  credits_sold: number;
+  credits_outstanding: number;
   currency: string;
   paystack_configured: boolean;
   telecom_provider: string;

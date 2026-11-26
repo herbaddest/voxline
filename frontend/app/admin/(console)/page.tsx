@@ -5,7 +5,7 @@ import { useState } from "react";
 import { OrderStatusBadge, ServiceTypeBadge } from "@/components/status";
 import { Badge, Button, Container, ErrorText, Loading, Notice, PageHeader, Panel, PanelHeader, Table, Td, Th } from "@/components/ui";
 import { api } from "@/lib/api";
-import { money, relative } from "@/lib/format";
+import { credits, money, relative } from "@/lib/format";
 import { useApi } from "@/lib/use-api";
 import type { AdminOrder, AdminStats, Page } from "@/lib/types";
 import { Price } from "@/components/price";
@@ -25,8 +25,9 @@ export default function AdminOverview() {
         ["Active RDPs", s.rdps_active],
         ["Listed products", `${s.proxy_products_active} proxy · ${s.rdp_plans_active} RDP`],
         ["Open orders", s.orders_open],
-        ["Paid order value", money(s.revenue_paid, s.currency)],
-        ["Verified deposits", money(s.deposits_success, s.currency)],
+        ["Paid order value", credits(s.revenue_paid)],
+        ["Credits sold", `${credits(s.credits_sold)} · ${money(s.deposits_success, s.currency)} charged`],
+        ["Unspent credits", credits(s.credits_outstanding)],
       ]
     : [];
 
@@ -89,7 +90,7 @@ export default function AdminOverview() {
                   <Td className="text-[13px]"><span className="flex items-center gap-2"><ServiceTypeBadge type={o.service_type} /><span className={o.service_type === "number" ? "font-mono" : ""}>{o.item_label}</span></span></Td>
                   <Td><OrderStatusBadge status={o.status} /></Td>
                   <Td className="text-[13px] text-muted">{relative(o.status_updated_at)}</Td>
-                  <Td className="whitespace-nowrap"><Price usd={o.price_usd} kes={o.amount} size="sm" align="right" /></Td>
+                  <Td className="whitespace-nowrap"><Price usd={o.price_usd} kes={o.price_kes} size="sm" align="right" /></Td>
                 </tr>
               ))}
               {open.data.items.length === 0 && <tr><Td className="text-muted">No orders yet.</Td></tr>}

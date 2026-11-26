@@ -34,9 +34,11 @@ class AdminStats(BaseModel):
     numbers_assigned: int
     orders_open: int
     orders_total: int
-    revenue_paid: int
-    deposits_success: int
-    currency: str
+    revenue_paid: int          # USD cents
+    deposits_success: int      # KES charged through Paystack (minor units)
+    credits_sold: int = 0      # USD cents of credits bought
+    credits_outstanding: int = 0   # unspent credits across all customers (USD cents)
+    currency: str              # settlement currency for deposits_success
     paystack_configured: bool
     telecom_provider: str
     proxy_products_active: int = 0

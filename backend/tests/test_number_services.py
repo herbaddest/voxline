@@ -15,12 +15,11 @@ def _offer(detail: dict, iso: str) -> dict | None:
     return next((c for c in detail["countries"] if c["country"]["iso_code"] == iso), None)
 
 
-def _activate(admin, reference: str) -> dict:
-    oid = admin_order_id(admin, reference)
-    assert admin.patch(f"/api/admin/orders/{oid}/status", json={"status": "processing"}).status_code == 200
-    r = admin.patch(f"/api/admin/orders/{oid}/status", json={"status": "active"})
-    assert r.status_code == 200, r.text
-    return r.json()
+def _activate(user, reference: str) -> dict:
+    """Numbers go active as soon as they're paid; this just returns the live order."""
+    o = user.get(f"/api/progress/{reference}").json()
+    assert o["status"] == "active", o
+    return o
 
 
 def _end_window(reference: str) -> None:
@@ -61,7 +60,8 @@ def test_price_matrix_resolution(client):
 def test_quote_and_validation(user_client):
     q = user_client.get("/api/orders/quote", params={"service_type": "number", "number_service": "whatsapp", "country": "GB",
                                                      "mode": "activation"}).json()
-    assert q["list_price"] == 650 and q["list_currency"] == "USD" and q["total"] == pricing.to_kes(650, "USD", Decimal("129.90"))
+    assert q["list_price"] == 650 and q["list_currency"] == "USD" and (q["total"], q["currency"]) == (650, "USD")
+    assert q["price_kes"] == pricing.to_kes(650, "USD", Decimal("129.90"))   # reference only
     assert order_number(user_client, mode="rental", rental_days=14).status_code == 422       # unsupported term
     assert order_number(user_client, service="telegram", country="KE").status_code == 409     # not sold there
     assert user_client.post("/api/orders", json={"service_type": "number", "item_id": 1}).status_code == 422
@@ -82,10 +82,10 @@ def test_voice_delivery_needs_a_voice_line(user_client, admin_client):
 
 # ---------------------------------------------------------------- activation window
 def test_activation_without_code_is_refunded_and_line_not_reused(user_client, admin_client, paystack):
-    credit_wallet(user_client, paystack, 3000)
+    credit_wallet(user_client, paystack, 30)
     o = order_number(user_client).json()
     line = o["assigned_number"]
-    active = _activate(admin_client, o["reference"])
+    active = _activate(user_client, o["reference"])
     assert active["activation_expires_at"] is not None
     _end_window(o["reference"])
     # A Telegram message is not a WhatsApp code
@@ -94,7 +94,7 @@ def test_activation_without_code_is_refunded_and_line_not_reused(user_client, ad
 
     prog = user_client.get(f"/api/progress/{o['reference']}").json()
     assert prog["status"] == "failed" and prog["payment_status"] == "refunded"
-    assert user_client.get("/api/wallet").json()["balance"] == 300000
+    assert user_client.get("/api/wallet").json()["balance"] == 3000
     assert admin_number(admin_client, line)["status"] == "available"
     # The line was used for WhatsApp once, so the next WhatsApp order gets the other Kenyan line…
     again = order_number(user_client).json()
@@ -105,16 +105,43 @@ def test_activation_without_code_is_refunded_and_line_not_reused(user_client, ad
 
 
 def test_activation_with_code_completes_without_refund(user_client, admin_client, paystack):
-    credit_wallet(user_client, paystack, 1000)
+    credit_wallet(user_client, paystack, 10)
     o = order_number(user_client).json()
-    _activate(admin_client, o["reference"])
+    _activate(user_client, o["reference"])
     _end_window(o["reference"])
     _sms(o["assigned_number"], "WhatsApp", "Your WhatsApp code: 123-456", o["reference"])
     admin_client.post("/api/admin/maintenance/run")
     prog = user_client.get(f"/api/progress/{o['reference']}").json()
     assert prog["status"] == "completed" and prog["payment_status"] == "paid"
-    assert user_client.get("/api/wallet").json()["balance"] == 100000 - o["amount"]
+    assert user_client.get("/api/wallet").json()["balance"] == 1000 - o["amount"]
     assert admin_number(admin_client, o["assigned_number"])["status"] == "available"
+
+
+def test_customer_can_cancel_activation_before_a_code_arrives(user_client, admin_client, paystack):
+    credit_wallet(user_client, paystack, 10)
+    o = order_number(user_client).json()
+    assert o["status"] == "active" and o["assigned_number"] and o["activation_expires_at"]
+    assert user_client.get("/api/wallet").json()["balance"] == 500
+    prog = user_client.get(f"/api/progress/{o['reference']}").json()
+    mine = user_client.get(f"/api/my-services/numbers/{prog['service_id']}").json()
+    assert mine["can_cancel"] is True and mine["code_received"] is False
+    r = user_client.post(f"/api/orders/{o['reference']}/cancel")
+    assert r.status_code == 200 and r.json()["status"] == "cancelled" and r.json()["payment_status"] == "refunded"
+    assert user_client.get("/api/wallet").json()["balance"] == 1000
+    assert admin_number(admin_client, o["assigned_number"])["status"] == "available"
+    # the line is not handed out again for WhatsApp
+    assert order_number(user_client).json()["assigned_number"] != o["assigned_number"]
+
+
+def test_activation_cannot_be_cancelled_once_a_code_arrived(user_client, paystack):
+    credit_wallet(user_client, paystack, 10)
+    o = order_number(user_client).json()
+    _sms(o["assigned_number"], "WhatsApp", "Your WhatsApp code: 222-333", o["reference"])
+    mine = user_client.get(f"/api/my-services/numbers/{o['service_id']}").json()
+    assert mine["code_received"] is True and mine["can_cancel"] is False
+    r = user_client.post(f"/api/orders/{o['reference']}/cancel")
+    assert r.status_code == 409 and "code" in r.json()["detail"]
+    assert user_client.get("/api/wallet").json()["balance"] == 500
 
 
 # ---------------------------------------------------------------- admin

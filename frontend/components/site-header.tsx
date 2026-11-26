@@ -3,7 +3,10 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
+import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
+import { credits } from "@/lib/format";
+import type { Wallet } from "@/lib/types";
 import { Logo } from "./logo";
 import { ButtonLink, Container, cx } from "./ui";
 
@@ -19,7 +22,7 @@ const ACCOUNT_NAV = [
   ...SERVICES,
   { href: "/progress", label: "Progress" },
   { href: "/my-services", label: "My Services" },
-  { href: "/wallet", label: "Wallet" },
+  { href: "/wallet", label: "Credits" },
   { href: "/account", label: "Account" },
 ];
 
@@ -33,6 +36,14 @@ export function SiteHeader() {
   const [open, setOpen] = useState(false);
 
   useEffect(() => setOpen(false), [pathname]);
+  // Credit balance, refreshed on every navigation (orders and refunds change it).
+  const [balance, setBalance] = useState<number | null>(null);
+  useEffect(() => {
+    if (!user) return setBalance(null);
+    let live = true;
+    api<Wallet>("/api/wallet").then((w) => live && setBalance(w.balance)).catch(() => {});
+    return () => { live = false; };
+  }, [user, pathname]);
   const NAV = user ? ACCOUNT_NAV : PUBLIC_NAV;
 
   return (
@@ -66,8 +77,17 @@ export function SiteHeader() {
               </ButtonLink>
             </>
           )}
-          {user && <span className="max-w-40 truncate text-[13px] text-muted">{user.full_name}</span>}
+          {user && (
+            <Link href="/wallet" className="rounded border border-line px-2.5 py-1 text-[13px] tabular hover:bg-subtle" title="Your credits (1 credit = $1)">
+              {balance === null ? "—" : credits(balance)} <span className="text-muted">credits</span>
+            </Link>
+          )}
         </div>
+        {user && (
+          <Link href="/wallet" className="ml-auto text-[13px] tabular md:hidden">
+            {balance === null ? "—" : credits(balance)} <span className="text-muted">credits</span>
+          </Link>
+        )}
         <button
           className="rounded border border-line px-2.5 py-1 text-[13px] md:hidden"
           onClick={() => setOpen((o) => !o)}

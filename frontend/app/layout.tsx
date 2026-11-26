@@ -6,7 +6,7 @@ import "./globals.css";
 
 export const metadata: Metadata = {
   title: { default: "Voxline — Virtual numbers, proxies and RDP servers", template: "%s · Voxline" },
-  description: "Virtual numbers, proxies and RDP servers. Pay from one wallet and track every order until it is ready.",
+  description: "Virtual numbers, proxies and RDP servers. Pay with prepaid credits and track every order until it is ready.",
 };
 
 export const viewport: Viewport = { themeColor: "#F7F6F2", width: "device-width", initialScale: 1 };

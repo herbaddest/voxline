@@ -6,11 +6,11 @@ import { RequireAuth } from "@/components/require-auth";
 import { OrderStatusBadge, PaymentStatusBadge, ProgressSteps, ServiceTypeBadge, Timeline } from "@/components/status";
 import { Button, ButtonLink, Container, Dl, ErrorText, IsoTag, Loading, Notice, Panel, PanelHeader } from "@/components/ui";
 import { api, ApiError } from "@/lib/api";
-import { DELIVERY_LABEL, dateTime, kes, modeText, rateLabel, usd } from "@/lib/format";
+import { DELIVERY_LABEL, amount, credits, dateTime, kes, modeText, rateLabel } from "@/lib/format";
 import { Price } from "@/components/price";
 import { useApi } from "@/lib/use-api";
 import { SERVICE_NOUN, labelClass, serviceHref } from "@/lib/services";
-import type { DepositInit, Order, PaymentConfig, Wallet } from "@/lib/types";
+import type { Order, Wallet } from "@/lib/types";
 
 function Countdown({ until }: { until: string }) {
   const [now, setNow] = useState(Date.now());
@@ -25,9 +25,8 @@ function Countdown({ until }: { until: string }) {
 function OrderDetail({ reference }: { reference: string }) {
   const { data: o, error, loading, setData } = useApi<Order>(`/api/progress/${reference}`);
   const wallet = useApi<Wallet>("/api/wallet");
-  const payments = useApi<PaymentConfig>("/api/payments/config");
   const telecom = useApi<{ configured: boolean }>("/api/telecom/status");
-  const [busy, setBusy] = useState<"" | "pay" | "cancel" | "paystack">("");
+  const [busy, setBusy] = useState<"" | "pay" | "cancel">("");
   const [actionError, setActionError] = useState("");
 
   useEffect(() => {
@@ -35,18 +34,6 @@ function OrderDetail({ reference }: { reference: string }) {
     const msg = new URLSearchParams(window.location.search).get("payment_error");
     if (msg) setActionError(msg);
   }, []);
-
-  async function payWithPaystack() {
-    setBusy("paystack");
-    setActionError("");
-    try {
-      const init = await api<DepositInit>(`/api/orders/${reference}/paystack`, { method: "POST" });
-      window.location.href = init.authorization_url; // the backend marks the order paid only after verifying with Paystack
-    } catch (e) {
-      setActionError(e instanceof ApiError ? e.message : "Could not start the Paystack payment");
-      setBusy("");
-    }
-  }
 
   async function act(kind: "pay" | "cancel") {
     if (kind === "cancel" && !confirm("Cancel this order and release the reservation?")) return;
@@ -75,7 +62,8 @@ function OrderDetail({ reference }: { reference: string }) {
   // Numbers are listed while assigned; proxies/RDPs stay listed after payment unless refunded before delivery.
   const visible = o.service_type === "number" ? o.status === "active" : o.status !== "pending" && !(halted && o.payment_status !== "paid");
   const href = visible ? serviceHref(o) : null;
-  const insufficient = wallet.data && wallet.data.balance < o.amount;
+  const due = o.currency === "USD" ? o.amount : o.price_usd;   // orders placed before credits were in KES
+  const insufficient = wallet.data && wallet.data.balance < due;
 
   return (
     <Container className="max-w-4xl py-8">
@@ -97,13 +85,13 @@ function OrderDetail({ reference }: { reference: string }) {
             )}
             {o.status === "pending" && o.reserved_until && (
               <Notice tone="warn" className="mt-4" title="Awaiting payment">
-                The {noun} is reserved for you for another <Countdown until={o.reserved_until} />. Pay from your wallet to confirm the order.
+                The {noun} is reserved for you for another <Countdown until={o.reserved_until} />. Pay with credits to confirm the order.
               </Notice>
             )}
             {o.status === "active" && o.number_mode === "activation" && o.activation_expires_at && (
               <Notice tone="ok" className="mt-4" title={`Waiting for your ${o.number_service_name ?? ""} code`}>
                 Use <span className="font-mono">{o.assigned_number}</span> now. The number is held for another{" "}
-                <Countdown until={o.activation_expires_at} />; if no code arrives in that time, the payment is refunded to your wallet.
+                <Countdown until={o.activation_expires_at} />; if no code arrives in that time, your credits are refunded.
                 {telecom.data && !telecom.data.configured && (
                   <span className="mt-1 block text-warn">
                     No telecom provider is connected yet, so a code cannot arrive. This order will be refunded when the window ends.
@@ -146,8 +134,8 @@ function OrderDetail({ reference }: { reference: string }) {
                   : []),
                 ["Reference", <span key="r" className="font-mono text-[13px]">{o.reference}</span>],
                 ["Price", <Price key="p" usd={o.price_usd} kes={o.price_kes} size="sm" align="right" />],
-                ["Fees", <span key="f" className="tabular">{o.fee_amount ? kes(o.fee_amount) : "None"}</span>],
-                ["Amount charged", <span key="a" className="font-medium tabular">{kes(o.amount)}</span>],
+                ...(o.fee_amount ? ([["Fees", <span key="f" className="tabular">{kes(o.fee_amount)}</span>]] as [string, React.ReactNode][]) : []),
+                [o.currency === "USD" ? "Credits used" : "Amount charged", <span key="a" className="font-medium tabular">{amount(o.amount, o.currency)}</span>],
                 ["Exchange rate", <span key="x" className="text-[13px] text-muted tabular">{rateLabel(o.fx_rate)}</span>],
                 ["Payment", <PaymentStatusBadge key="p" status={o.payment_status} />],
                 ["Ordered", dateTime(o.created_at)],
@@ -159,27 +147,20 @@ function OrderDetail({ reference }: { reference: string }) {
 
           {o.status === "pending" && (
             <Panel>
-              <p className="text-[13px] text-muted">Wallet balance</p>
-              <p className="mt-0.5 font-semibold tabular">{wallet.data ? kes(wallet.data.balance) : "—"}</p>
+              <p className="text-[13px] text-muted">Your credits</p>
+              <p className="mt-0.5 font-semibold tabular">{wallet.data ? credits(wallet.data.balance) : "—"}</p>
               <p className="mt-3 text-[13px] text-muted">
-                Amount due <span className="font-medium text-ink tabular">{kes(o.amount)}</span>
-                <span className="block text-xs">≈ {usd(o.price_usd)} (reference). You are charged in KES.</span>
+                Price <span className="font-medium text-ink tabular">{credits(due)}</span>
+                <span className="block text-xs">≈ {kes(o.price_kes)}</span>
               </p>
               <div className="mt-4 space-y-2">
                 {insufficient ? (
-                  !payments.data?.configured && (
-                    <ButtonLink href={`/wallet?amount=${Math.ceil((o.amount - (wallet.data?.balance || 0)) / 100)}&return=/progress/${o.reference}`} className="w-full">
-                      Add funds
-                    </ButtonLink>
-                  )
+                  <ButtonLink href={`/wallet?need=${due - (wallet.data?.balance || 0)}&return=/progress/${o.reference}`} className="w-full">
+                    Top up credits
+                  </ButtonLink>
                 ) : (
                   <Button className="w-full" loading={busy === "pay"} disabled={!!busy} onClick={() => act("pay")}>
-                    Pay {kes(o.amount)} from wallet
-                  </Button>
-                )}
-                {payments.data?.configured && (
-                  <Button variant={insufficient ? "primary" : "secondary"} className="w-full" loading={busy === "paystack"} disabled={!!busy} onClick={payWithPaystack}>
-                    Pay {kes(o.amount)} with Paystack
+                    Pay {credits(due)} with credits
                   </Button>
                 )}
                 <Button variant="danger" className="w-full" loading={busy === "cancel"} onClick={() => act("cancel")}>
@@ -195,7 +176,7 @@ function OrderDetail({ reference }: { reference: string }) {
           {(o.status === "payment_confirmed" || o.status === "processing") && (
             <p className="text-[13px] leading-relaxed text-muted">
               Paid orders are {o.service_type === "number" ? "activated" : "set up and delivered"} by our team. If an order cannot be fulfilled, the full
-              amount is returned to your wallet automatically.
+              amount is returned to your credits automatically.
             </p>
           )}
         </div>

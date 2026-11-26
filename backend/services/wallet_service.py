@@ -4,18 +4,17 @@ Every balance change happens inside a DB transaction with the wallet row locked
 (SELECT ... FOR UPDATE) and is recorded as an immutable WalletTransaction with a
 unique reference. Re-using a reference is a no-op, which makes credits idempotent.
 """
-from fastapi import HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from core.config import settings
+from services.pricing import CREDITS
 from models.wallet import Wallet, WalletEntryKind, WalletEntryType, WalletTransaction
 
 
 def get_or_create_wallet(db: Session, user_id: int) -> Wallet:
     wallet = db.scalar(select(Wallet).where(Wallet.user_id == user_id))
     if wallet is None:
-        wallet = Wallet(user_id=user_id, balance=0, currency=settings.CURRENCY)
+        wallet = Wallet(user_id=user_id, balance=0, currency=CREDITS)
         db.add(wallet)
         db.flush()
     return wallet
@@ -77,6 +76,7 @@ def debit(db: Session, wallet: Wallet, amount: int, kind: WalletEntryKind, refer
     return entry
 
 
-def ensure_currency(wallet: Wallet, currency: str) -> None:
-    if wallet.currency != currency:
-        raise HTTPException(status.HTTP_409_CONFLICT, f"Currency mismatch: wallet is {wallet.currency}, item is {currency}")
+def order_credits(order) -> int:
+    """Credits an order costs (and refunds). Orders placed before credits were priced in KES."""
+    from services.pricing import to_credits
+    return to_credits(order.amount, order.currency, order.fx_rate)

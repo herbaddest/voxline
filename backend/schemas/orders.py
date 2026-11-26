@@ -16,7 +16,7 @@ class OrderCreate(BaseModel):
     mode: NumberMode | None = Field(default=None, description="activation | rental (numbers)")
     rental_days: int | None = Field(default=None, description="Rental term in days: 7 or 30")
     delivery: DeliveryMethod | None = Field(default=None, description="How codes arrive: sms (default) | voice")
-    pay_now: bool = Field(default=True, description="Pay from wallet immediately if balance allows")
+    pay_now: bool = Field(default=True, description="Pay with credits immediately if the balance allows")
 
 
 class OrderEventOut(ORMModel):
@@ -34,13 +34,13 @@ class OrderOut(ORMModel):
     service_id: int | None = None    # service instance in My Services
     country: str = Field(validation_alias="country_snapshot")
     country_iso: str | None
-    amount: int                     # total charged (KES) = price_kes + fee_amount
+    amount: int                     # charged, in `currency`: credits in USD cents (orders before credits: KES)
     currency: str
     list_price: int
     list_currency: str
     price_usd: int                  # USD reference at order time
-    price_kes: int                  # KES before fees
-    fee_amount: int
+    price_kes: int                  # KES reference at order time
+    fee_amount: int                 # 0 for credit orders (fees apply when buying credits)
     fx_rate: float                  # KES per USD used for this order
     billing_period_days: int | None
     # numbers
@@ -82,8 +82,8 @@ class QuoteOut(BaseModel):
     fee_amount: int
     fee_percent: float
     fee_fixed: int
-    total: int                      # amount that will be charged
-    currency: str                   # settlement currency (KES)
+    total: int                      # credits that will be charged (USD cents)
+    currency: str                   # "USD" (credits)
     fx_rate: float
     rate_updated_at: datetime | None
 

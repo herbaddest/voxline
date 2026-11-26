@@ -79,6 +79,8 @@ class MyNumberOut(ORMModel):
     number_mode: str | None = None             # activation | rental
     delivery_method: str | None = None         # sms | voice
     activation_expires_at: datetime | None = None
+    code_received: bool = False            # an activation's code has arrived (no customer refund after this)
+    can_cancel: bool = False               # customer can still cancel this activation for a refund
     telecom_connected: bool = False
 
 

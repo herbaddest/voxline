@@ -5,8 +5,10 @@ Every price shown or charged anywhere in Voxline goes through this module:
 * Catalogue items keep their original price and pricing currency (USD or KES).
 * The active USD→KES rate and checkout fee live in `pricing_rates` (newest row wins) and are
   changed by administrators, never hard-coded in the frontend.
-* Customers are charged in KES (wallet + Paystack). USD is a reference equivalent.
-* Orders and payments store the rate they used, so historical prices never move.
+* Customers hold **credits** (1 credit = 1 US dollar, stored in USD cents). Orders debit their USD
+  price from credits. Credits are bought in packs through Paystack, which charges the KES
+  equivalent at the current rate plus the checkout fee (KES is the settlement currency).
+* Orders and top-ups store the rate they used, so historical prices never move.
 
 All amounts are integers in minor units (cents). Rounding is half-up to the nearest cent.
 """
@@ -22,7 +24,8 @@ from core.config import settings
 from models.pricing import PricingRate
 
 USD = "USD"
-SETTLEMENT = settings.CURRENCY.upper()   # "KES"
+SETTLEMENT = settings.CURRENCY.upper()   # "KES": what Paystack charges
+CREDITS = USD                            # wallets hold credits in USD cents
 SUPPORTED = (USD, SETTLEMENT)
 
 
@@ -115,3 +118,25 @@ def set_rate(db: Session, usd_kes: Decimal, fee_percent: Decimal, fee_fixed: int
     db.add(row)
     db.flush()
     return row
+
+
+@dataclass(frozen=True)
+class TopUp:
+    credits: int        # USD cents added to the wallet
+    price_kes: int      # KES equivalent at the rate
+    fee_amount: int     # KES checkout fee
+    total: int          # KES charged by Paystack
+    rate: Rate
+
+
+def topup_quote(credits: int, rate: Rate) -> TopUp:
+    kes = to_kes(credits, USD, rate)
+    fee = fee_for(kes, rate)
+    return TopUp(credits, kes, fee, kes + fee, rate)
+
+
+def to_credits(amount: int, currency: str, fx_rate: Decimal | float | None) -> int:
+    """Convert an amount recorded in another currency (legacy KES orders/top-ups) to credits at its stored rate."""
+    if currency.upper() == CREDITS:
+        return amount
+    return to_usd(amount, currency, Decimal(str(fx_rate or settings.USD_KES_RATE)))

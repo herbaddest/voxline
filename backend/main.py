@@ -84,7 +84,7 @@ app.add_middleware(
 
 for router in (auth.router, account.router, numbers.router, catalog.proxies, catalog.rdps, orders.router,
                my_services.proxies, my_services.rdps, wallet.router, payments.router, telecom.router,
-               pricing.public, pricing.admin, admin.router, admin_services.router, number_services.public,
+               pricing.public, pricing.admin, pricing.packs_admin, admin.router, admin_services.router, number_services.public,
                number_services.admin):
     app.include_router(router)
 app.include_router(my_numbers.router, prefix="/api/my-services/numbers")

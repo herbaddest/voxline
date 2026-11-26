@@ -6,7 +6,7 @@ import { RequireAuth } from "@/components/require-auth";
 import { TxStatusBadge } from "@/components/status";
 import { Button, ButtonLink, Container, Dl, ErrorText, Loading, Notice, Panel } from "@/components/ui";
 import { api, ApiError } from "@/lib/api";
-import { dateTime, kes, usd } from "@/lib/format";
+import { amount, credits, dateTime } from "@/lib/format";
 import type { Order, Transaction } from "@/lib/types";
 
 /**
@@ -62,15 +62,19 @@ function Callback() {
         <ErrorText>{error}</ErrorText>
         {tx && (
           <>
-            {tx.status === "success" && !tx.order_reference && <Notice tone="ok" title="Payment confirmed">{kes(tx.amount)} has been added to your wallet.</Notice>}
+            {tx.status === "success" && !tx.order_reference && (
+              <Notice tone="ok" title="Credits added">
+                {tx.amount_usd ? `${credits(tx.amount_usd)} in credits` : amount(tx.amount, tx.currency)} has been added to your balance.
+              </Notice>
+            )}
             {tx.status === "success" && tx.order_reference && order && (order.payment_status === "paid" ? (
               <Notice tone="ok" title="Payment confirmed">
-                Paystack confirmed your payment of {kes(tx.amount)}. Order {order.reference} ({order.item_label}) is paid and is now being prepared.
+                Paystack confirmed your payment of {amount(tx.amount, tx.currency)}. Order {order.reference} ({order.item_label}) is paid and is now being prepared.
               </Notice>
             ) : (
               <Notice tone="warn" title="Payment received, order not completed">
-                Paystack confirmed {kes(tx.amount)}, but order {order.reference} could no longer be completed ({order.status_note || order.status}). The full
-                amount is in your wallet and can be used for a new order.
+                Paystack confirmed {amount(tx.amount, tx.currency)}, but order {order.reference} could no longer be completed ({order.status_note || order.status}). The full
+                amount is in your credits and can be used for a new order.
               </Notice>
             ))}
             {tx.status === "pending" && (
@@ -79,10 +83,10 @@ function Callback() {
               </Notice>
             )}
             {(tx.status === "failed" || tx.status === "abandoned") && (
-              <Notice tone="bad" title="Payment not completed">{tx.gateway_response || "No funds were added to your wallet."}</Notice>
+              <Notice tone="bad" title="Payment not completed">{tx.gateway_response || "No credits were added."}</Notice>
             )}
             <div className="mt-4">
-              <Dl items={[["Reference", <span key="r" className="font-mono text-xs">{tx.reference}</span>], ["Amount charged", kes(tx.amount)], ...(tx.amount_usd !== null ? [["USD reference", usd(tx.amount_usd)] as [string, string]] : []), ["Status", <TxStatusBadge key="s" status={tx.status} />], ["Paid at", dateTime(tx.paid_at)]]} />
+              <Dl items={[["Reference", <span key="r" className="font-mono text-xs">{tx.reference}</span>], ...(tx.amount_usd !== null ? [["Credits", credits(tx.amount_usd)] as [string, string]] : []), ["Amount charged", amount(tx.amount, tx.currency)], ["Status", <TxStatusBadge key="s" status={tx.status} />], ["Paid at", dateTime(tx.paid_at)]]} />
             </div>
           </>
         )}
@@ -92,7 +96,7 @@ function Callback() {
           ) : tx?.status === "success" && returnTo ? (
             <ButtonLink href={returnTo}>Continue your order</ButtonLink>
           ) : (
-            <ButtonLink href="/wallet">Back to wallet</ButtonLink>
+            <ButtonLink href="/wallet">Back to credits</ButtonLink>
           )}
           {tx?.status === "pending" && !checking && <Button variant="secondary" onClick={() => { tries.current = 0; verify(); }}>Check again</Button>}
         </div>

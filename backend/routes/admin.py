@@ -50,8 +50,11 @@ def stats(db: Session = Depends(get_db)):
         numbers_assigned=count(select(func.count(PhoneNumber.id)).where(PhoneNumber.status == NumberStatus.assigned)),
         orders_open=count(select(func.count(Order.id)).where(Order.status.notin_(order_service.TERMINAL))),
         orders_total=count(select(func.count(Order.id))),
-        revenue_paid=count(select(func.coalesce(func.sum(Order.amount), 0)).where(Order.payment_status == PaymentStatus.paid)),
+        # USD value of paid orders (every order stores its USD price, including those placed before credits)
+        revenue_paid=count(select(func.coalesce(func.sum(Order.price_usd), 0)).where(Order.payment_status == PaymentStatus.paid)),
         deposits_success=count(select(func.coalesce(func.sum(Transaction.amount), 0)).where(Transaction.status == TransactionStatus.success)),
+        credits_sold=count(select(func.coalesce(func.sum(Transaction.amount_usd), 0)).where(Transaction.status == TransactionStatus.success)),
+        credits_outstanding=count(select(func.coalesce(func.sum(Wallet.balance), 0)).where(Wallet.currency == "USD")),
         currency=settings.CURRENCY,
         paystack_configured=settings.paystack_configured,
         telecom_provider=get_provider().name,
@@ -340,7 +343,8 @@ def wallet_adjustment(user_id: int, data: WalletAdjustment, admin: User = Depend
         else:
             wallet_service.debit(db, wallet, data.amount, WalletEntryKind.adjustment, ref, desc, actor_id=admin.id)
     except wallet_service.InsufficientFunds:
-        raise HTTPException(status.HTTP_409_CONFLICT, "Debit exceeds wallet balance")
-    notify(db, user_id, "payment", "Wallet adjusted", f"{desc} ({wallet.currency} {data.amount / 100:,.2f}).", "/wallet")
+        raise HTTPException(status.HTTP_409_CONFLICT, "Debit exceeds the credit balance")
+    sign = "+" if data.entry_type == WalletEntryType.credit else "-"
+    notify(db, user_id, "payment", "Credits adjusted", f"{desc} ({sign}${data.amount / 100:,.2f} in credits).", "/wallet")
     db.commit()
     return wallet

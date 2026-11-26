@@ -94,7 +94,7 @@ function ProgressList() {
                       </div>
                     </div>
                     <div className="text-right text-[13px]">
-                      <Price usd={o.price_usd} kes={o.amount} size="sm" align="right" />
+                      <Price usd={o.price_usd} kes={o.price_kes} size="sm" align="right" />
                       <p className="mt-1 text-xs text-muted">Ordered {date(o.created_at)}</p>
                     </div>
                   </div>

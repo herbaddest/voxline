@@ -11,9 +11,10 @@ export default function SupportPage() {
       <p>Email: <a className="text-accent underline" href="mailto:support@voxline.app">support@voxline.app</a>. We aim to reply within one business day.</p>
       <h2>Common questions</h2>
       <ul className="space-y-2">
-        <li><strong>My deposit hasn’t appeared.</strong> Open <Link href="/wallet" className="text-accent underline">Wallet</Link> → Deposits and select “Check status”. Funds are added as soon as Paystack confirms the payment.</li>
-        <li><strong>My order is still processing.</strong> Paid orders are activated in order received. You can follow every step on the <Link href="/progress" className="text-accent underline">Progress</Link> page.</li>
-        <li><strong>An order failed.</strong> The amount is returned to your wallet automatically.</li>
+        <li><strong>My credits haven’t appeared.</strong> Open <Link href="/wallet" className="text-accent underline">Credits</Link> → Top-ups and select “Check status”. Credits are added as soon as Paystack confirms the payment.</li>
+        <li><strong>No code arrived for my number.</strong> Use “Cancel &amp; refund” on the number’s page while you wait, or let the window run out. Either way your credits are returned.</li>
+        <li><strong>My proxy or RDP is still processing.</strong> These are set up by our team. You can follow every step on the <Link href="/progress" className="text-accent underline">Progress</Link> page.</li>
+        <li><strong>An order failed.</strong> The credits are returned to your balance automatically.</li>
         <li><strong>Why can’t I receive SMS yet?</strong> A number can receive messages only once it is connected to a telecom network. Its status on My Numbers shows whether that has happened.</li>
       </ul>
     </ProsePage>

@@ -104,7 +104,7 @@ export function NumberCheckout({ slug }: { slug: string }) {
         ← Back to {svc.name} countries
       </Link>
       <div className="mt-3">
-        <PageHeader title="Checkout" description="Choose how you want to use the number. You are charged in Kenyan Shillings (KES); the USD price is shown for reference." />
+        <PageHeader title="Checkout" description="Choose how you want to use the number. You pay with credits and get the number straight away." />
       </div>
       <div className="grid gap-6 md:grid-cols-[1fr_320px]">
         <div className="space-y-4">
@@ -170,8 +170,8 @@ export function NumberCheckout({ slug }: { slug: string }) {
           {!svc.telecom_connected && (
             <Notice tone="warn" title="Codes cannot be received yet">
               No telecom provider is connected to Voxline, so numbers do not receive SMS or calls at the moment. You can still place the
-              order: it is activated manually, and an activation that gets no code within {svc.activation_minutes} minutes is refunded to your
-              wallet automatically.
+              order and you get the number straight away, but no code can arrive; an activation that gets no code within{" "}
+              {svc.activation_minutes} minutes is refunded to your credits automatically.
             </Notice>
           )}
         </div>

@@ -92,7 +92,7 @@ function ProductCheckout({ type, id }: { type: ProductType; id: string }) {
         ← Back to {src.backLabel}
       </Link>
       <div className="mt-3">
-        <PageHeader title="Checkout" description="Review your order. You are charged in Kenyan Shillings (KES); the USD price is shown for reference." />
+        <PageHeader title="Checkout" description="Review your order. You pay with credits (1 credit = $1); the KES amount is for reference." />
       </div>
       <div className="grid gap-6 md:grid-cols-[1fr_320px]">
         <Panel>

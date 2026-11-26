@@ -72,15 +72,14 @@ Numbers are sold per service and country. Individual lines are not listed; `/api
 | Method | Path | Description |
 |---|---|---|
 | GET | `/api/pricing` | `{base: "USD", quote: "KES", usd_kes_rate, fee_percent, fee_fixed, updated_at, source}` |
-| GET | `/api/orders/quote` | `?service_type=&item_id=` (proxies/RDPs) or `?service_type=number&number_service=&country=&mode=&rental_days=&delivery=` (numbers) returns `{list_price, list_currency, price_usd, price_kes, fee_amount, fee_percent, fee_fixed, total, currency, fx_rate, rate_updated_at}`. `total` is what will be charged. |
+| GET | `/api/orders/quote` | `?service_type=&item_id=` (proxies/RDPs) or `?service_type=number&number_service=&country=&mode=&rental_days=&delivery=` (numbers) returns `{list_price, list_currency, price_usd, price_kes, fee_amount, fee_percent, fee_fixed, total, currency, fx_rate, rate_updated_at}`. `total` is the price in credits (USD cents, `currency: "USD"`); `fee_amount` is always 0 for orders and `price_kes` is a reference. |
 
 ### Orders & Progress
 | Method | Path | Description |
 |---|---|---|
-| POST | `/api/orders` | Proxies/RDPs: `{service_type: "proxy" \| "rdp", item_id, pay_now=true}`. Numbers: `{service_type: "number", number_service: "<slug>", country: "KE", mode: "activation" \| "rental", rental_days: 7 \| 30 (rentals only), delivery: "sms" \| "voice", pay_now=true}`; a free line in that country (voice-capable for `voice`, never used before for that service) is picked and held. Returns 409 if none is free. This reserves the item (proxies and RDPs take one unit of stock). If `pay_now` is set and the balance is enough, it pays from the wallet straight away; otherwise the order stays `pending` for `ORDER_RESERVATION_MINUTES`. |
-| POST | `/api/orders/{reference}/pay` | Pays a pending order from the wallet. Returns 402 if the balance is too low. |
-| POST | `/api/orders/{reference}/paystack` | Starts a Paystack charge for the order's exact KES `amount` and returns `{reference, authorization_url}`. After `/api/payments/paystack/verify/{reference}` or the webhook confirms the payment server-side, the funds are credited and the order is paid (`payment_method: "paystack"`). The transaction's `order_reference` links back to the order. |
-| POST | `/api/orders/{reference}/cancel` | Cancels an **unpaid** order and releases the reservation. |
+| POST | `/api/orders` | Proxies/RDPs: `{service_type: "proxy" \| "rdp", item_id, pay_now=true}`. Numbers: `{service_type: "number", number_service: "<slug>", country: "KE", mode: "activation" \| "rental", rental_days: 7 \| 30 (rentals only), delivery: "sms" \| "voice", pay_now=true}`; a free line in that country (voice-capable for `voice`, never used before for that service) is picked and held. Returns 409 if none is free. This reserves the item (proxies and RDPs take one unit of stock). If `pay_now` is set it pays with credits straight away (402 `Not enough credits. Top up and try again.` if the balance is short); with `pay_now=false` the order stays `pending` for `ORDER_RESERVATION_MINUTES`. **Number orders become `active` in the same request**, with `assigned_number` and `activation_expires_at` set. |
+| POST | `/api/orders/{reference}/pay` | Pays a pending order with credits. Returns 402 if the balance is too low. |
+| POST | `/api/orders/{reference}/cancel` | Cancels an unpaid order and releases the reservation. Also cancels an **active number activation with no code yet**: the credits are refunded (`REF-<order>`) and the line is relisted for other services. Returns 409 once a code has arrived (detail mentions "code"), after the window, or for rentals. |
 | GET | `/api/progress` | The user's orders across all categories. Filters: `status`, `service_type`, `open_only`. |
 | GET | `/api/progress/{reference}` | One order, with the full `events` timeline. |
 
@@ -91,11 +90,11 @@ pending → payment_confirmed → processing → active → completed
    └──────────────┴──────────────┴───────────┴──→ cancelled | failed
 ```
 
-- `payment_confirmed` can only be reached through a successful wallet debit. Admins cannot set it.
-- If a paid order is cancelled or fails before it becomes `active`, the full amount is refunded to the wallet automatically (ledger reference `REF-<order>`).
+- `payment_confirmed` can only be reached through a successful credit debit. Admins cannot set it.
+- If a paid order is cancelled or fails before it becomes `active`, the full amount is refunded to credits automatically (ledger reference `REF-<order>`). The same applies to an active activation with no code (customer cancel, admin fail/cancel, or window expiry).
 - Unpaid reservations expire on their own (stock is returned). Active orders move to `completed` when the service term ends.
 - Number orders also carry `number_service_name`, `number_service_slug`, `number_mode`, `delivery_method`, `activated_at`, `activation_expires_at` and `assigned_number` (only after payment).
-- Activations: once `active`, the order is held for `ACTIVATION_WINDOW_MINUTES`. Housekeeping then completes it if a matching code arrived, or fails it and refunds the wallet.
+- Activations: once `active`, the order is held for `ACTIVATION_WINDOW_MINUTES`. Housekeeping then completes it if a matching code arrived, or fails it and refunds the credits.
 - Order fields: `service_type`, `item_label` (the number, or the product/plan name), `item_detail` (a short spec summary), `item_id`, `service_id` (the ID under My Services), `country`, `amount`, `status`, `payment_status`, timestamps and `events`.
 - Proxies and RDPs: an order can only become `active` once access details have been added (or an automatic provider supplied them). Cancelling an active proxy/RDP terminates it, with no automatic refund.
 
@@ -105,7 +104,7 @@ All of these are scoped to the signed-in user. Another user's ID returns 404.
 | Method | Path | Description |
 |---|---|---|
 | GET | `/api/my-services/numbers` | Numbers assigned to the user. Each one includes `connection_status`, `can_receive_sms` and `can_receive_calls`. (`/api/my-numbers` still works as an alias.) |
-| GET | `/api/my-services/numbers/{id}` | A single number. |
+| GET | `/api/my-services/numbers/{id}` | A single number. Activations also return `activation_expires_at`, `code_received` and `can_cancel`. |
 | GET | `/api/my-services/numbers/{id}/features` | Whether SMS and voice work for this number, and the reason if they don't. |
 | GET | `/api/my-services/numbers/{id}/messages` | SMS inbox. Returns **503** until a telecom provider is connected and the line is `connected`. |
 | GET | `/api/my-services/numbers/{id}/calls` | Call log. Same rule as the SMS inbox. |
@@ -120,15 +119,16 @@ All of these are scoped to the signed-in user. Another user's ID returns 404.
 ### Wallet
 | Method | Path | Description |
 |---|---|---|
-| GET | `/api/wallet` | `{balance, currency, updated_at}` |
-| GET | `/api/wallet/ledger` | Immutable credit and debit entries, each with a unique `reference`. |
-| GET | `/api/wallet/transactions` | Paystack deposit attempts and their status. |
+| GET | `/api/wallet` | `{balance, currency: "USD", balance_kes, updated_at}`. `balance` is credits in USD cents; `balance_kes` is a reference at today's rate. |
+| GET | `/api/wallet/packs` | Credit packs on sale: `[{id, credits, label, price_kes, fee_amount, total, fx_rate}]`. `total` is the KES Paystack will charge. |
+| GET | `/api/wallet/ledger` | Immutable credit and debit entries, each with a unique `reference` and its own `currency` (entries before v7 are KES). |
+| GET | `/api/wallet/transactions` | Credit pack purchases: KES `amount`, `fee_amount`, credits bought in `amount_usd`, `fx_rate`, status. |
 
 ### Payments (Paystack)
 | Method | Path | Description |
 |---|---|---|
-| GET | `/api/payments/config` | `{configured, currency, min_deposit, max_deposit, public_key}` |
-| POST | `/api/payments/paystack/initialize` | `{amount}` in major units. Returns `{reference, authorization_url}`. Returns 503 if `PAYSTACK_SECRET_KEY` isn't set. |
+| GET | `/api/payments/config` | `{configured, currency: "KES", credit_currency: "USD", public_key}` |
+| POST | `/api/payments/paystack/initialize` | `{pack_id}`. Charges the pack's KES total (credits × rate + top-up fee) and returns `{reference, authorization_url}`. 404 for an unknown or hidden pack; 503 if `PAYSTACK_SECRET_KEY` isn't set. |
 | GET | `/api/payments/paystack/verify/{reference}` | The server checks the payment with Paystack and credits the wallet once. Only the transaction's owner can call it. |
 | POST | `/api/payments/paystack/webhook` | Paystack → Voxline. Validates the HMAC-SHA512 `x-paystack-signature` header, then **re-verifies** with Paystack before crediting. |
 
@@ -149,7 +149,11 @@ How a payment is processed safely:
 | Method | Path | Description |
 |---|---|---|
 | GET | `/api/admin/pricing/history` | Every rate and fee change, newest first, with `created_by_email`. |
-| POST | `/api/admin/pricing` | `{usd_kes_rate, fee_percent=0, fee_fixed=0, note?}` adds a new rate version that applies to new orders only. |
+| POST | `/api/admin/pricing` | `{usd_kes_rate, fee_percent=0, fee_fixed=0, note?}` adds a new rate version. The fee is the **top-up fee** on credit packs. |
+| GET | `/api/admin/credit-packs` | All packs, including hidden ones: `{id, credits, label, is_active, sort_order, created_at}`. |
+| POST | `/api/admin/credit-packs` | `{credits (USD cents, ≥ 100), label?, is_active=true, sort_order=100}`. |
+| PATCH | `/api/admin/credit-packs/{id}` | Any of the fields above. |
+| DELETE | `/api/admin/credit-packs/{id}` | Deletes the pack, or hides it if it was ever bought. |
 | GET | `/api/admin/stats` | Platform counts (including active proxies/RDPs, listed products and `deliveries_pending`), plus Paystack, telecom and proxy/RDP provider status. |
 | POST | `/api/admin/maintenance/run` | Expires stale reservations, closes ended activations (refunding those without a code) and ends terms. Returns `{expired_reservations, closed_activations, ended_terms}`. |
 | GET / POST | `/api/admin/countries` | List or create countries. |
@@ -174,7 +178,7 @@ How a payment is processed safely:
 | GET | `/api/admin/transactions` | All payment transactions. |
 | GET | `/api/admin/users` | Users, with wallet balance, active number/proxy/RDP counts and order count. |
 | PATCH | `/api/admin/users/{id}` | `{role, is_active}`. Suspending a user ends their sessions straight away. |
-| POST | `/api/admin/users/{id}/wallet-adjustment` | `{entry_type, amount, description}` records an audited ledger adjustment. |
+| POST | `/api/admin/users/{id}/wallet-adjustment` | `{entry_type, amount (credits in USD cents), description}` records an audited ledger adjustment. |
 
 ### System
 | Method | Path | Description |

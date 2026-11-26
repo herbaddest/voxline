@@ -8,7 +8,8 @@ from models.transaction import Transaction
 from models.user import User
 from models.wallet import WalletTransaction
 from schemas.common import Page
-from schemas.wallet import TransactionOut, WalletEntryOut, WalletOut
+from models.credit_pack import CreditPack
+from schemas.wallet import CreditPackOut, TransactionOut, WalletEntryOut, WalletOut
 from services import pricing
 from services.wallet_service import get_or_create_wallet
 
@@ -20,7 +21,20 @@ def get_wallet(user: User = Depends(get_current_user), db: Session = Depends(get
     wallet = get_or_create_wallet(db, user.id)
     db.commit()
     out = WalletOut.model_validate(wallet)
-    out.balance_usd = pricing.to_usd(wallet.balance, wallet.currency, pricing.current_rate(db))
+    out.balance_kes = pricing.to_kes(wallet.balance, wallet.currency, pricing.current_rate(db))
+    return out
+
+
+@router.get("/packs", response_model=list[CreditPackOut], summary="Credit packs on sale, with the KES charge at the current rate")
+def packs(db: Session = Depends(get_db)):
+    rate = pricing.current_rate(db)
+    rows = db.scalars(select(CreditPack).where(CreditPack.is_active.is_(True))
+                      .order_by(CreditPack.sort_order, CreditPack.credits)).all()
+    out = []
+    for p in rows:
+        q = pricing.topup_quote(p.credits, rate)
+        out.append(CreditPackOut(id=p.id, credits=p.credits, label=p.label, price_kes=q.price_kes, fee_amount=q.fee_amount,
+                                 total=q.total, fx_rate=float(rate.usd_kes)))
     return out
 
 

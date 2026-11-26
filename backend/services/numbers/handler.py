@@ -22,6 +22,7 @@ from services.orders.base import OrderRequest, ReservedItem, ServiceHandler
 class NumberHandler(ServiceHandler):
     service_type = ServiceType.number
     noun = "number"
+    instant_activation = True   # paid → number shown immediately, the activation window starts
 
     def _number(self, db: Session, order: Order) -> PhoneNumber:
         return db.scalar(select(PhoneNumber).where(PhoneNumber.id == order.phone_number_id).with_for_update())
@@ -66,7 +67,8 @@ class NumberHandler(ServiceHandler):
         self._number(db, order).reserved_until = None
 
     def on_processing(self, db: Session, order: Order) -> str | None:
-        return provisioning.begin_provisioning(self._number(db, order))
+        provisioning.begin_provisioning(self._number(db, order))
+        return "Number assigned."
 
     def on_active(self, db: Session, order: Order) -> str | None:
         number = self._number(db, order)
@@ -76,9 +78,23 @@ class NumberHandler(ServiceHandler):
         if order.number_mode == NumberMode.activation:
             order.activation_expires_at = now + timedelta(minutes=settings.ACTIVATION_WINDOW_MINUTES)
             number.expires_at = order.activation_expires_at
-            return (f"The number is held for {settings.ACTIVATION_WINDOW_MINUTES} minutes. "
-                    "If no code arrives in that time, the payment is refunded to your wallet.")
-        return None
+            return (f"Use the number now. It is held for {settings.ACTIVATION_WINDOW_MINUTES} minutes; "
+                    "if no code arrives in that time, your credits are refunded.")
+        return f"Your number is ready for {order.billing_period_days} days." if order.billing_period_days else None
+
+    def refundable_when_active(self, db: Session, order: Order) -> bool:
+        return order.number_mode == NumberMode.activation and not codes.code_received(db, order)
+
+    def customer_cancel(self, db: Session, order: Order) -> None:
+        if order.number_mode != NumberMode.activation:
+            raise HTTPException(status.HTTP_409_CONFLICT, "Rentals can't be cancelled once active. Contact support.")
+        if order.activation_expires_at is not None and order.activation_expires_at < utcnow():
+            raise HTTPException(status.HTTP_409_CONFLICT, "The activation window has ended.")
+        if codes.code_received(db, order):
+            raise HTTPException(status.HTTP_409_CONFLICT, "A code has already arrived, so this activation can't be refunded.")
+        number = self._number(db, order)
+        if number is not None and number.owner_id == order.user_id:
+            provisioning.release(number, relist=True)   # back on sale for other services only
 
     def on_completed(self, db: Session, order: Order) -> None:
         number = self._number(db, order)

@@ -19,7 +19,7 @@ class TransactionStatus(str, enum.Enum):
 
 class TransactionPurpose(str, enum.Enum):
     wallet_deposit = "wallet_deposit"
-    order_payment = "order_payment"   # Paystack charge for one order: credited to the wallet, then debited for the order
+    order_payment = "order_payment"   # legacy (before credits): Paystack charge for one order
 
 
 class Transaction(TimestampMixin, Base):
@@ -39,7 +39,9 @@ class Transaction(TimestampMixin, Base):
     currency: Mapped[str] = mapped_column(String(3), nullable=False)
     order_id: Mapped[int | None] = mapped_column(ForeignKey("orders.id", ondelete="SET NULL"), index=True)
     fx_rate: Mapped[Decimal | None] = mapped_column(Numeric(12, 4))   # KES per USD when the payment started
-    amount_usd: Mapped[int | None] = mapped_column(BigInteger)        # USD cents equivalent (reference)
+    amount_usd: Mapped[int | None] = mapped_column(BigInteger)        # credits bought (USD cents)
+    fee_amount: Mapped[int] = mapped_column(BigInteger, default=0, server_default="0", nullable=False)  # KES fee included in amount
+    credit_pack_id: Mapped[int | None] = mapped_column(ForeignKey("credit_packs.id", ondelete="SET NULL"))
     status: Mapped[TransactionStatus] = mapped_column(
         str_enum(TransactionStatus, "transaction_status"), default=TransactionStatus.pending, nullable=False, index=True
     )

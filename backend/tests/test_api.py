@@ -5,7 +5,7 @@ import json
 from services import pricing
 from decimal import Decimal
 
-from tests.conftest import _client, admin_number, admin_order_id, credit_wallet, order_number, register
+from tests.conftest import pack_id, _client, admin_number, admin_order_id, credit_wallet, order_number, register
 
 
 # ---------------------------------------------------------------- auth
@@ -57,27 +57,45 @@ def test_countries_and_service_catalogue(client):
     assert client.get("/api/numbers").status_code == 404  # individual lines are no longer listed publicly
 
 
-# ---------------------------------------------------------------- payments
+# ---------------------------------------------------------------- payments (credits)
 def test_payments_not_configured_returns_503(user_client, monkeypatch):
     from core.config import settings
+    pid = pack_id(10)
     monkeypatch.setattr(settings, "PAYSTACK_SECRET_KEY", "")
-    r = user_client.post("/api/payments/paystack/initialize", json={"amount": 500})
+    r = user_client.post("/api/payments/paystack/initialize", json={"pack_id": pid})
     assert r.status_code == 503
     assert user_client.get("/api/payments/config").json()["configured"] is False
 
 
-def test_deposit_verify_is_idempotent(user_client, paystack):
-    ref = credit_wallet(user_client, paystack, 1000)
-    assert user_client.get("/api/wallet").json()["balance"] == 100000
-    # verifying again must not double-credit
-    user_client.get(f"/api/payments/paystack/verify/{ref}")
-    assert user_client.get("/api/wallet").json()["balance"] == 100000
+def test_packs_are_priced_in_kes_at_the_current_rate(client, admin_client):
+    pack_id(10)
+    packs = client.get("/api/wallet/packs").json()
+    p10 = next(p for p in packs if p["credits"] == 1000)
+    assert (p10["price_kes"], p10["fee_amount"], p10["total"]) == (129900, 0, 129900)
+    # a top-up fee set by the admin is added to the KES charge
+    admin_client.post("/api/admin/pricing", json={"usd_kes_rate": "130.00", "fee_percent": "2", "fee_fixed": 0})
+    p10 = next(p for p in client.get("/api/wallet/packs").json() if p["credits"] == 1000)
+    assert (p10["price_kes"], p10["fee_amount"], p10["total"]) == (130000, 2600, 132600)
+    # hidden packs cannot be bought
+    admin_client.patch(f"/api/admin/credit-packs/{p10['id']}", json={"is_active": False})
+    assert all(p["id"] != p10["id"] for p in client.get("/api/wallet/packs").json())
+
+
+def test_topup_verify_is_idempotent_and_adds_credits(user_client, paystack):
+    ref = credit_wallet(user_client, paystack, 10)
+    assert paystack.transactions[ref]["amount"] == 129900 and paystack.transactions[ref]["currency"] == "KES"
+    w = user_client.get("/api/wallet").json()
+    assert (w["balance"], w["currency"], w["balance_kes"]) == (1000, "USD", 129900)
+    user_client.get(f"/api/payments/paystack/verify/{ref}")   # verifying again must not double-credit
+    assert user_client.get("/api/wallet").json()["balance"] == 1000
     ledger = user_client.get("/api/wallet/ledger").json()
-    assert ledger["total"] == 1 and ledger["items"][0]["reference"] == f"DEP-{ref}"
+    assert ledger["total"] == 1 and ledger["items"][0]["reference"] == f"DEP-{ref}" and ledger["items"][0]["currency"] == "USD"
+    tx = user_client.get("/api/wallet/transactions").json()["items"][0]
+    assert (tx["amount"], tx["currency"], tx["amount_usd"], tx["fx_rate"]) == (129900, "KES", 1000, 129.9)
 
 
-def test_unpaid_deposit_not_credited(user_client, paystack):
-    r = user_client.post("/api/payments/paystack/initialize", json={"amount": 500})
+def test_unpaid_topup_not_credited(user_client, paystack):
+    r = user_client.post("/api/payments/paystack/initialize", json={"pack_id": pack_id(5)})
     ref = r.json()["reference"]
     assert r.json()["authorization_url"].startswith("https://checkout.paystack.com/")
     tx = user_client.get(f"/api/payments/paystack/verify/{ref}").json()
@@ -86,7 +104,7 @@ def test_unpaid_deposit_not_credited(user_client, paystack):
 
 
 def test_amount_mismatch_not_credited(user_client, paystack):
-    ref = user_client.post("/api/payments/paystack/initialize", json={"amount": 500}).json()["reference"]
+    ref = user_client.post("/api/payments/paystack/initialize", json={"pack_id": pack_id(5)}).json()["reference"]
     paystack.mark_paid(ref, amount=100)
     tx = user_client.get(f"/api/payments/paystack/verify/{ref}").json()
     assert tx["status"] == "failed"
@@ -94,30 +112,36 @@ def test_amount_mismatch_not_credited(user_client, paystack):
 
 
 def test_webhook_signature_and_idempotency(user_client, paystack):
-    ref = user_client.post("/api/payments/paystack/initialize", json={"amount": 500}).json()["reference"]
+    ref = user_client.post("/api/payments/paystack/initialize", json={"pack_id": pack_id(5)}).json()["reference"]
     paystack.mark_paid(ref)
-    body = json.dumps({"event": "charge.success", "data": {"reference": ref, "amount": 50000}}).encode()
+    body = json.dumps({"event": "charge.success", "data": {"reference": ref, "amount": 64950}}).encode()
     anon = _client()
     assert anon.post("/api/payments/paystack/webhook", content=body, headers={"x-paystack-signature": "bad"}).status_code == 401
     sig = hmac.new(b"sk_test_voxline", body, hashlib.sha512).hexdigest()
     for _ in range(3):
         assert anon.post("/api/payments/paystack/webhook", content=body, headers={"x-paystack-signature": sig}).status_code == 200
-    assert user_client.get("/api/wallet").json()["balance"] == 50000
+    assert user_client.get("/api/wallet").json()["balance"] == 500
 
 
 def test_cannot_verify_other_users_transaction(user_client, paystack):
-    ref = user_client.post("/api/payments/paystack/initialize", json={"amount": 500}).json()["reference"]
+    ref = user_client.post("/api/payments/paystack/initialize", json={"pack_id": pack_id(5)}).json()["reference"]
     other = _client()
     register(other, email="bob@example.com", name="Bob")
     assert other.get(f"/api/payments/paystack/verify/{ref}").status_code == 404
 
 
+def test_orders_cannot_be_paid_with_paystack_directly(user_client):
+    ref = order_number(user_client).json()["reference"]
+    assert user_client.post(f"/api/orders/{ref}/paystack").status_code in (404, 405)
+
+
 # ---------------------------------------------------------------- orders & progress
-def test_order_with_insufficient_funds_stays_pending(user_client, admin_client):
+def test_order_with_insufficient_credits_stays_pending(user_client, admin_client):
     r = order_number(user_client)
     assert r.status_code == 201, r.text
     o = r.json()
     assert o["status"] == "pending" and o["payment_status"] == "unpaid"
+    assert (o["amount"], o["currency"], o["fee_amount"]) == (500, "USD", 0)
     assert o["item_label"] == "WhatsApp number" and o["number_mode"] == "activation" and o["delivery_method"] == "sms"
     assert o["assigned_number"] is None  # the line is revealed only after payment
     assert admin_number(admin_client, "+254711000001")["status"] == "reserved"
@@ -134,22 +158,15 @@ def test_order_with_insufficient_funds_stays_pending(user_client, admin_client):
     assert admin_number(admin_client, "+254711000001")["status"] == "available"
 
 
-def test_full_order_lifecycle(user_client, admin_client, paystack):
-    credit_wallet(user_client, paystack, 5000)
+def test_number_is_active_and_visible_right_after_payment(user_client, admin_client, paystack):
+    credit_wallet(user_client, paystack, 50)
     o = order_number(user_client, mode="rental", rental_days=30).json()
-    assert o["status"] == "payment_confirmed" and o["payment_status"] == "paid"
+    # paid with credits → assigned and active in the same request, no admin step
+    assert o["status"] == "active" and o["payment_status"] == "paid" and o["payment_method"] == "credits"
     assert o["assigned_number"] == "+254711000001" and o["billing_period_days"] == 30
-    assert o["price_usd"] == 2400 and o["list_currency"] == "USD"
-    expected = pricing.to_kes(2400, "USD", Decimal("129.90"))
-    assert o["amount"] == expected
-    assert user_client.get("/api/wallet").json()["balance"] == 500000 - expected
-
-    oid = admin_order_id(admin_client, o["reference"])
-    # admin cannot jump to completed or fake payment confirmation
-    assert admin_client.patch(f"/api/admin/orders/{oid}/status", json={"status": "completed"}).status_code == 409
-    assert admin_client.patch(f"/api/admin/orders/{oid}/status", json={"status": "processing"}).status_code == 200
-    r = admin_client.patch(f"/api/admin/orders/{oid}/status", json={"status": "active", "note": "Line ready"})
-    assert r.status_code == 200 and r.json()["status"] == "active"
+    assert (o["amount"], o["currency"], o["price_usd"]) == (2400, "USD", 2400)
+    assert o["price_kes"] == pricing.to_kes(2400, "USD", Decimal("129.90"))   # KES reference only
+    assert user_client.get("/api/wallet").json()["balance"] == 5000 - 2400
 
     mine = user_client.get("/api/my-numbers").json()
     assert len(mine) == 1 and mine[0]["number"] == "+254711000001"
@@ -163,17 +180,20 @@ def test_full_order_lifecycle(user_client, admin_client, paystack):
 
     prog = user_client.get(f"/api/progress/{o['reference']}").json()
     assert [e["status"] for e in prog["events"]] == ["pending", "payment_confirmed", "processing", "active"]
-    assert user_client.get("/api/account/notifications/unread-count").json()["unread"] >= 3
+    # rentals can't be cancelled for a refund by the customer
+    assert user_client.post(f"/api/orders/{o['reference']}/cancel").status_code == 409
+    oid = admin_order_id(admin_client, o["reference"])
+    assert admin_client.patch(f"/api/admin/orders/{oid}/status", json={"status": "completed"}).status_code == 200
 
 
-def test_cancel_paid_order_refunds(user_client, admin_client, paystack):
-    credit_wallet(user_client, paystack, 1000)
+def test_admin_failing_unused_activation_refunds(user_client, admin_client, paystack):
+    credit_wallet(user_client, paystack, 10)
     o = order_number(user_client).json()
-    assert o["payment_status"] == "paid"
+    assert o["status"] == "active" and o["payment_status"] == "paid"
     r = admin_client.patch(f"/api/admin/orders/{admin_order_id(admin_client, o['reference'])}/status",
                            json={"status": "failed", "note": "Carrier rejected"})
     assert r.json()["payment_status"] == "refunded"
-    assert user_client.get("/api/wallet").json()["balance"] == 100000
+    assert user_client.get("/api/wallet").json()["balance"] == 1000
     assert admin_number(admin_client, o["assigned_number"])["status"] == "available"
 
 

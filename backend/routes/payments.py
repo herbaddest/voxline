@@ -25,15 +25,14 @@ async def _raw_body(request: Request) -> bytes:
 @router.get("/config", response_model=PaymentConfigOut, summary="Whether deposits are enabled on this server")
 def payment_config():
     return PaymentConfigOut(configured=settings.paystack_configured, currency=settings.CURRENCY,
-                            min_deposit=settings.MIN_DEPOSIT, max_deposit=settings.MAX_DEPOSIT,
                             public_key=settings.PAYSTACK_PUBLIC_KEY or None)
 
 
 @router.post("/paystack/initialize", response_model=DepositInitOut, status_code=status.HTTP_201_CREATED,
-             summary="Start a wallet deposit; returns the Paystack checkout URL")
+             summary="Buy a credit pack; returns the Paystack checkout URL (charges the KES equivalent)")
 def initialize(data: DepositInit, user: User = Depends(get_current_user), db: Session = Depends(get_db),
                client: PaystackClient = Depends(get_client)):
-    tx = paystack_service.initialize_deposit(db, client, user, data.amount)
+    tx = paystack_service.initialize_topup(db, client, user, data.pack_id)
     db.commit()
     return DepositInitOut(reference=tx.reference, authorization_url=tx.authorization_url, access_code=tx.access_code)
 

@@ -8,9 +8,9 @@ from schemas.common import ORMModel
 
 
 class WalletOut(ORMModel):
-    balance: int
-    currency: str
-    balance_usd: int = 0   # reference equivalent at the current rate
+    balance: int           # credits, in USD cents (1 credit = $1)
+    currency: str          # "USD"
+    balance_kes: int = 0   # reference equivalent at the current rate
     updated_at: datetime
 
 
@@ -32,7 +32,8 @@ class TransactionOut(ORMModel):
     purpose: TransactionPurpose
     amount: int
     currency: str
-    amount_usd: int | None = None
+    amount_usd: int | None = None     # credits bought (USD cents)
+    fee_amount: int = 0               # KES fee included in amount
     fx_rate: float | None = None
     order_reference: str | None = None
     status: TransactionStatus
@@ -52,14 +53,46 @@ class AdminTransactionOut(TransactionOut):
 class PaymentConfigOut(BaseModel):
     gateway: str = "paystack"
     configured: bool
-    currency: str
-    min_deposit: int
-    max_deposit: int
+    currency: str                  # what Paystack charges (KES)
+    credit_currency: str = "USD"   # 1 credit = 1 USD
     public_key: str | None
 
 
+class CreditPackOut(BaseModel):
+    id: int
+    credits: int          # USD cents
+    label: str | None
+    price_kes: int        # KES equivalent at the current rate
+    fee_amount: int       # KES checkout fee
+    total: int            # KES charged by Paystack
+    fx_rate: float
+
+
+class AdminCreditPackOut(ORMModel):
+    id: int
+    credits: int
+    label: str | None
+    is_active: bool
+    sort_order: int
+    created_at: datetime
+
+
+class CreditPackIn(BaseModel):
+    credits: int = Field(ge=100, le=1_000_000, description="USD cents; at least $1")
+    label: str | None = Field(default=None, max_length=60)
+    is_active: bool = True
+    sort_order: int = Field(default=100, ge=0, le=10_000)
+
+
+class CreditPackUpdate(BaseModel):
+    credits: int | None = Field(default=None, ge=100, le=1_000_000)
+    label: str | None = Field(default=None, max_length=60)
+    is_active: bool | None = None
+    sort_order: int | None = Field(default=None, ge=0, le=10_000)
+
+
 class DepositInit(BaseModel):
-    amount: int = Field(gt=0, description="Amount in major units (e.g. 500 = KES 500.00)")
+    pack_id: int = Field(description="Credit pack to buy")
 
 
 class DepositInitOut(BaseModel):
@@ -70,5 +103,5 @@ class DepositInitOut(BaseModel):
 
 class WalletAdjustment(BaseModel):
     entry_type: WalletEntryType
-    amount: int = Field(gt=0, description="Minor units")
+    amount: int = Field(gt=0, description="Credits in USD cents")
     description: str = Field(min_length=3, max_length=255)

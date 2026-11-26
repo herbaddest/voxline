@@ -44,6 +44,8 @@ class ReservedItem:
 class ServiceHandler(ABC):
     service_type: ServiceType
     noun: str  # used in customer-facing messages: "number", "proxy", "RDP server"
+    # True: the order goes straight to active once paid (numbers). False: an admin or provider delivers it.
+    instant_activation: bool = False
 
     @abstractmethod
     def reserve(self, db: Session, user: User, req: OrderRequest, reserved_until: datetime) -> ReservedItem:
@@ -83,6 +85,20 @@ class ServiceHandler(ABC):
         """Short single-use holds whose window has closed: (order, whether it was used). Unused ones are refunded."""
         return []
 
+    def refundable_when_active(self, db: Session, order: Order) -> bool:
+        """Whether cancelling/failing this already-active order should refund it (an unused activation)."""
+        return False
+
+    def customer_cancel(self, db: Session, order: Order) -> None:
+        """A paid, active order the customer may cancel for a refund (e.g. an activation with no code yet).
+        Raise HTTPException(409) when that's not allowed; otherwise release the item."""
+        raise_conflict("Paid orders can't be cancelled here. Contact support.")
+
     def service_id(self, order: Order) -> int | None:
         """ID of the service instance in My Services (for links)."""
         return None
+
+
+def raise_conflict(detail: str):
+    from fastapi import HTTPException, status
+    raise HTTPException(status.HTTP_409_CONFLICT, detail)
