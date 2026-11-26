@@ -3,26 +3,37 @@
 import Link from "next/link";
 import { useState } from "react";
 import { RequireAuth } from "@/components/require-auth";
-import { OrderStatusBadge, PaymentStatusBadge, ProgressSteps } from "@/components/status";
-import { ButtonLink, Container, EmptyState, ErrorText, IsoTag, Loading, PageHeader, Pagination, Panel, cx } from "@/components/ui";
+import { OrderStatusBadge, PaymentStatusBadge, ProgressSteps, ServiceTypeBadge } from "@/components/status";
+import { ButtonLink, Container, EmptyState, ErrorText, IsoTag, Loading, PageHeader, Pagination, Panel, Select, cx } from "@/components/ui";
 import { qs } from "@/lib/api";
 import { date, money, relative } from "@/lib/format";
 import { useApi } from "@/lib/use-api";
-import type { Order, Page } from "@/lib/types";
+import { labelClass } from "@/lib/services";
+import type { Order, Page, ServiceType } from "@/lib/types";
 
 const PAGE_SIZE = 10;
 
 function ProgressList() {
   const [openOnly, setOpenOnly] = useState(false);
+  const [type, setType] = useState<ServiceType | "">("");
   const [page, setPage] = useState(1);
-  const { data, error, loading } = useApi<Page<Order>>(`/api/progress${qs({ open_only: openOnly || undefined, page, page_size: PAGE_SIZE })}`);
+  const { data, error, loading } = useApi<Page<Order>>(`/api/progress${qs({ open_only: openOnly || undefined, service_type: type, page, page_size: PAGE_SIZE })}`);
 
   return (
     <Container className="py-8">
       <PageHeader
         title="Progress"
-        description="Track each number order from payment to activation."
+        description="Track every order (numbers, proxies and RDPs) from payment to delivery."
         action={
+          <div className="flex flex-wrap items-center gap-2">
+          <div className="w-44">
+          <Select value={type} onChange={(e) => { setType(e.target.value as ServiceType | ""); setPage(1); }} aria-label="Category">
+            <option value="">All categories</option>
+            <option value="number">Numbers</option>
+            <option value="proxy">Proxies</option>
+            <option value="rdp">RDPs</option>
+          </Select>
+          </div>
           <div className="inline-flex rounded border border-line-strong bg-panel p-0.5 text-[13px]">
             {[
               ["All orders", false],
@@ -40,14 +51,24 @@ function ProgressList() {
               </button>
             ))}
           </div>
+          </div>
         }
       />
       {error && <ErrorText>{error.message}</ErrorText>}
       {loading && !data && <Loading />}
       {data && data.items.length === 0 && (
         <Panel padded={false}>
-          <EmptyState title={openOnly ? "No orders in progress" : "No orders yet"} action={<ButtonLink href="/numbers">Browse numbers</ButtonLink>}>
-            When you order a number, its progress appears here.
+          <EmptyState
+            title={openOnly || type ? "No matching orders" : "No orders yet"}
+            action={
+              <div className="flex flex-wrap justify-center gap-2">
+                <ButtonLink href="/numbers" variant="secondary" size="sm">Numbers</ButtonLink>
+                <ButtonLink href="/proxies" variant="secondary" size="sm">Proxies</ButtonLink>
+                <ButtonLink href="/rdps" variant="secondary" size="sm">RDPs</ButtonLink>
+              </div>
+            }
+          >
+            When you order a number, proxy or RDP server, its progress appears here.
           </EmptyState>
         </Panel>
       )}
@@ -60,14 +81,15 @@ function ProgressList() {
                   <div className="flex flex-wrap items-start justify-between gap-3">
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
+                        <ServiceTypeBadge type={o.service_type} />
                         <span className="font-mono text-[13px] text-muted">{o.reference}</span>
                         <OrderStatusBadge status={o.status} />
                         <PaymentStatusBadge status={o.payment_status} />
                       </div>
                       <div className="mt-1.5 flex items-center gap-2">
                         <IsoTag iso={o.country_iso} />
-                        <span className="font-mono font-medium tabular">{o.number}</span>
-                        <span className="text-[13px] text-muted">· {o.country}</span>
+                        <span className={`font-medium ${labelClass(o.service_type)}`}>{o.item_label}</span>
+                        <span className="text-[13px] text-muted">· {o.item_detail ? `${o.item_detail} · ` : ""}{o.country}</span>
                       </div>
                     </div>
                     <div className="text-right text-[13px]">

@@ -1,4 +1,7 @@
-import type { ConnectionStatus, NumberStatus, NumberType, OrderStatus, PaymentStatus, TransactionStatus } from "./types";
+import type {
+  ConnectionStatus, NumberStatus, NumberType, OrderStatus, OSFamily, PaymentStatus, ProductStatus, ProxyAuthMethod, ProxyIPType,
+  ProxyProtocol, ProxyRotation, ServiceStatus, ServiceType, TransactionStatus,
+} from "./types";
 
 export function money(minor: number, currency: string): string {
   const major = minor / 100;
@@ -84,3 +87,35 @@ export function period(days: number | null): string {
   if (days === 365) return "per year";
   return `per ${days} days`;
 }
+
+/** "30 days", "1 week", "3 months" — for subscription periods. */
+export function duration(days: number): string {
+  if (days % 365 === 0) return days === 365 ? "1 year" : `${days / 365} years`;
+  if (days % 30 === 0) return days === 30 ? "30 days" : `${days / 30} months`;
+  if (days === 7) return "1 week";
+  return `${days} day${days === 1 ? "" : "s"}`;
+}
+
+export function gb(value: number | null, unlimited = "Unmetered"): string {
+  if (value === null || value === undefined) return unlimited;
+  return value >= 1000 ? `${value / 1000} TB` : `${value} GB`;
+}
+
+export const SERVICE_TYPE_LABEL: Record<ServiceType, string> = { number: "Number", proxy: "Proxy", rdp: "RDP" };
+
+export const SERVICE_STATUS_LABEL: Record<ServiceStatus, string> = {
+  provisioning: "Being prepared",
+  active: "Active",
+  suspended: "Suspended",
+  expired: "Expired",
+  cancelled: "Cancelled",
+  terminated: "Terminated",
+};
+
+export const PRODUCT_STATUS_LABEL: Record<ProductStatus, string> = { active: "Listed", inactive: "Hidden", archived: "Archived" };
+
+export const PROTOCOL_LABEL: Record<ProxyProtocol, string> = { http: "HTTP", https: "HTTPS", socks5: "SOCKS5" };
+export const IP_TYPE_LABEL: Record<ProxyIPType, string> = { datacenter: "Datacenter", residential: "Residential", isp: "ISP (static residential)", mobile: "Mobile" };
+export const AUTH_LABEL: Record<ProxyAuthMethod, string> = { user_pass: "Username & password", ip_whitelist: "IP whitelist", both: "Password or IP whitelist" };
+export const ROTATION_LABEL: Record<ProxyRotation, string> = { static: "Static IP", rotating: "Rotating IP" };
+export const OS_FAMILY_LABEL: Record<OSFamily, string> = { windows: "Windows", linux: "Linux" };

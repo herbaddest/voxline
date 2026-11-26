@@ -22,7 +22,7 @@ In development these are available at `http://localhost:8000/api/docs` and also 
 
 ## Status codes used
 
-`200` OK · `201` created · `400` bad request · `401` not authenticated · `402` insufficient wallet balance · `403` forbidden (wrong role, missing CSRF header, or suspended account) · `404` not found, or not yours · `409` conflict (number taken, invalid status transition, duplicate) · `422` validation · `429` rate limited · `502` Paystack error · `503` feature not configured (Paystack keys missing, or no telecom provider).
+`200` OK · `201` created · `400` bad request · `401` not authenticated · `402` insufficient wallet balance · `403` forbidden (wrong role, missing CSRF header, or suspended account) · `404` not found, or not yours · `409` conflict (item taken or out of stock, credentials not available yet, invalid status transition, duplicate) · `422` validation · `429` rate limited · `502` Paystack error · `503` feature not configured (Paystack keys missing, or no telecom provider).
 
 ## Endpoints
 
@@ -52,13 +52,27 @@ In development these are available at `http://localhost:8000/api/docs` and also 
 | GET | `/api/numbers/featured` | A spread of available numbers across countries (used on the homepage). |
 | GET | `/api/numbers/{id}` | A single listed number (available or reserved). |
 
+### Proxies (public)
+| Method | Path | Description |
+|---|---|---|
+| GET | `/api/proxies/countries` | Countries that have listed proxy products, with in-stock counts. |
+| GET | `/api/proxies` | Filters: `country` (ISO), `protocol` (`http`, `https`, `socks5`), `ip_type` (`datacenter`, `residential`, `isp`, `mobile`), `q`, `in_stock`, `sort` (`price_asc`, `price_desc`, `duration`, `newest`). Each item includes `in_stock` and a `stock_label` (exact counts are never exposed). |
+| GET | `/api/proxies/{id}` | A single listed product. |
+
+### RDPs (public)
+| Method | Path | Description |
+|---|---|---|
+| GET | `/api/rdps/countries` | Countries that have listed RDP plans. |
+| GET | `/api/rdps` | Filters: `country`, `os_family` (`windows`, `linux`), `min_ram` (GB), `q`, `in_stock`, `sort` (`price_asc`, `price_desc`, `ram`, `newest`). |
+| GET | `/api/rdps/{id}` | A single listed plan: location, OS, CPU cores, RAM, storage, bandwidth, period, price, availability. |
+
 ### Orders & Progress
 | Method | Path | Description |
 |---|---|---|
-| POST | `/api/orders` | `{phone_number_id, pay_now=true}` reserves the number. If `pay_now` is set and the balance is enough, it pays from the wallet straight away; otherwise the order stays `pending` for `ORDER_RESERVATION_MINUTES`. |
+| POST | `/api/orders` | `{service_type, item_id, pay_now=true}`. `service_type` is `number`, `proxy` or `rdp`. `item_id` is the phone number, proxy product or RDP plan ID. This reserves the item (proxies and RDPs take one unit of stock). If `pay_now` is set and the balance is enough, it pays from the wallet straight away; otherwise the order stays `pending` for `ORDER_RESERVATION_MINUTES`. |
 | POST | `/api/orders/{reference}/pay` | Pays a pending order from the wallet. Returns 402 if the balance is too low. |
-| POST | `/api/orders/{reference}/cancel` | Cancels an **unpaid** order and releases the number. |
-| GET | `/api/progress` | The user's orders. Filters: `status`, `open_only`. |
+| POST | `/api/orders/{reference}/cancel` | Cancels an **unpaid** order and releases the reservation. |
+| GET | `/api/progress` | The user's orders across all categories. Filters: `status`, `service_type`, `open_only`. |
 | GET | `/api/progress/{reference}` | One order, with the full `events` timeline. |
 
 **Order lifecycle**
@@ -70,16 +84,27 @@ pending → payment_confirmed → processing → active → completed
 
 - `payment_confirmed` can only be reached through a successful wallet debit. Admins cannot set it.
 - If a paid order is cancelled or fails before it becomes `active`, the full amount is refunded to the wallet automatically (ledger reference `REF-<order>`).
-- Unpaid reservations expire on their own. Active orders move to `completed` when the number's term ends.
+- Unpaid reservations expire on their own (stock is returned). Active orders move to `completed` when the service term ends.
+- Order fields: `service_type`, `item_label` (the number, or the product/plan name), `item_detail` (a short spec summary), `item_id`, `service_id` (the ID under My Services), `country`, `amount`, `status`, `payment_status`, timestamps and `events`.
+- Proxies and RDPs: an order can only become `active` once access details have been added (or an automatic provider supplied them). Cancelling an active proxy/RDP terminates it, with no automatic refund.
 
-### My Numbers
+### My Services (owner only)
+All of these are scoped to the signed-in user. Another user's ID returns 404.
+
 | Method | Path | Description |
 |---|---|---|
-| GET | `/api/my-numbers` | Numbers assigned to the user. Each one includes `connection_status`, `can_receive_sms` and `can_receive_calls`. |
-| GET | `/api/my-numbers/{id}` | A single number. |
-| GET | `/api/my-numbers/{id}/features` | Whether SMS and voice work for this number, and the reason if they don't. |
-| GET | `/api/my-numbers/{id}/messages` | SMS inbox. Returns **503** until a telecom provider is connected and the line is `connected`. |
-| GET | `/api/my-numbers/{id}/calls` | Call log. Same rule as the SMS inbox. |
+| GET | `/api/my-services/numbers` | Numbers assigned to the user. Each one includes `connection_status`, `can_receive_sms` and `can_receive_calls`. (`/api/my-numbers` still works as an alias.) |
+| GET | `/api/my-services/numbers/{id}` | A single number. |
+| GET | `/api/my-services/numbers/{id}/features` | Whether SMS and voice work for this number, and the reason if they don't. |
+| GET | `/api/my-services/numbers/{id}/messages` | SMS inbox. Returns **503** until a telecom provider is connected and the line is `connected`. |
+| GET | `/api/my-services/numbers/{id}/calls` | Call log. Same rule as the SMS inbox. |
+| GET | `/api/my-services/proxies` | Paid proxies: spec snapshot, `service_status` (`provisioning`, `active`, `suspended`, `expired`, `terminated`), `credentials_available`, `delivery_note`, `allowed_ips`, `activated_at`, `expires_at`. **No credentials.** |
+| GET | `/api/my-services/proxies/{id}` | A single proxy (no credentials). |
+| GET | `/api/my-services/proxies/{id}/credentials` | `{host, port, username, password, protocol, connection_string}`. Works only while the service is `active` (409 otherwise). Sent with `Cache-Control: no-store`. |
+| PUT | `/api/my-services/proxies/{id}/allowed-ips` | `{allowed_ips: [..]}`, up to 10 IPv4/IPv6 addresses or CIDR ranges. Only for proxies that support IP-whitelist authentication. |
+| GET | `/api/my-services/rdps` | Paid RDP servers (no credentials). |
+| GET | `/api/my-services/rdps/{id}` | A single server (no credentials). |
+| GET | `/api/my-services/rdps/{id}/credentials` | `{host, port, username, password}`. Same rules as proxy credentials. |
 
 ### Wallet
 | Method | Path | Description |
@@ -112,17 +137,25 @@ How a payment is processed safely:
 ### Admin (role `admin` required; other users get 403)
 | Method | Path | Description |
 |---|---|---|
-| GET | `/api/admin/stats` | Platform counts, Paystack and telecom status. |
+| GET | `/api/admin/stats` | Platform counts (including active proxies/RDPs, listed products and `deliveries_pending`), plus Paystack, telecom and proxy/RDP provider status. |
 | POST | `/api/admin/maintenance/run` | Expires stale reservations and ended terms. |
 | GET / POST | `/api/admin/countries` | List or create countries. |
 | PATCH / DELETE | `/api/admin/countries/{id}` | Update or activate a country, or delete it (only if it has no numbers). |
 | GET / POST | `/api/admin/numbers` | List (filters: `q`, `country_id`, `status`, `seeded`) or add numbers. The number must match the country's dial code. |
 | GET / PATCH / DELETE | `/api/admin/numbers/{id}` | Edit price, country, type, capabilities, availability, provider fields and notes. Delete retires the number instead if it has order history. |
-| GET | `/api/admin/orders` | List orders (filters: `q`, `status`). |
+| GET | `/api/admin/orders` | List orders (filters: `q`, `status`, `service_type`, `awaiting_delivery`). Proxy/RDP orders include `delivery_set`, `service_status`, `allowed_ips` and `delivery_note`, but never the credentials. |
 | GET | `/api/admin/orders/{id}/transitions` | The statuses this order can move to. |
-| PATCH | `/api/admin/orders/{id}/status` | `{status, note}` moves the order through fulfilment. Refunds and number assignment happen automatically. |
+| PATCH | `/api/admin/orders/{id}/status` | `{status, note}` moves the order through fulfilment. Refunds, number assignment, stock return and service activation/termination happen automatically. |
+| GET / POST | `/api/admin/proxy-products` | List (filters: `q`, `country_id`, `status`, `seeded`) or create proxy products: name, country, city, protocol, IP type, auth method, rotation, bandwidth, period, price, `stock` (`null` = unlimited), status (`active`, `inactive`, `archived`), description, provider and notes. |
+| GET / PATCH / DELETE | `/api/admin/proxy-products/{id}` | Edit or delete a product. Delete archives it instead if it has orders. Changes don't affect existing orders. |
+| GET / POST | `/api/admin/rdp-plans` | Same as proxy products, for RDP plans (location, OS family and name, CPU, RAM, storage and type, bandwidth, admin access). |
+| GET / PATCH / DELETE | `/api/admin/rdp-plans/{id}` | Edit, delete or archive a plan. |
+| PUT | `/api/admin/proxy-orders/{order_id}/delivery` | `{host, port, username?, password?, note?}`. Stores encrypted proxy access details. Allowed on paid orders that aren't closed. **Write-only**: the response shows only `delivery_set: true`. |
+| PUT | `/api/admin/rdp-orders/{order_id}/delivery` | `{host, port=3389, username, password, note?}`. Same as above, for RDP. |
+| PATCH | `/api/admin/proxy-orders/{order_id}/service-status` | `{service_status: "suspended" \| "active", note?}` suspends or resumes a delivered proxy. The customer is notified. |
+| PATCH | `/api/admin/rdp-orders/{order_id}/service-status` | Same as above, for RDP servers. |
 | GET | `/api/admin/transactions` | All payment transactions. |
-| GET | `/api/admin/users` | Users, with wallet balance, number count and order count. |
+| GET | `/api/admin/users` | Users, with wallet balance, active number/proxy/RDP counts and order count. |
 | PATCH | `/api/admin/users/{id}` | `{role, is_active}`. Suspending a user ends their sessions straight away. |
 | POST | `/api/admin/users/{id}/wallet-adjustment` | `{entry_type, amount, description}` records an audited ledger adjustment. |
 

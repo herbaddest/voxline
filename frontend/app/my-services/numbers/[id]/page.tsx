@@ -14,7 +14,7 @@ type Message = { id: number; sender: string; body: string; received_at: string }
 type Call = { id: number; direction: string; counterparty: string; status: string; duration_seconds: number; started_at: string };
 
 function Inbox({ id, available, reason }: { id: number; available: boolean; reason: string | null }) {
-  const msgs = useApi<Message[]>(available ? `/api/my-numbers/${id}/messages` : null);
+  const msgs = useApi<Message[]>(available ? `/api/my-services/numbers/${id}/messages` : null);
   if (!available) return <EmptyState title="SMS inbox unavailable">{reason}</EmptyState>;
   if (msgs.loading) return <Loading />;
   if (!msgs.data?.length) return <EmptyState title="No messages yet">Incoming SMS will appear here.</EmptyState>;
@@ -31,7 +31,7 @@ function Inbox({ id, available, reason }: { id: number; available: boolean; reas
 }
 
 function Calls({ id, available, reason }: { id: number; available: boolean; reason: string | null }) {
-  const calls = useApi<Call[]>(available ? `/api/my-numbers/${id}/calls` : null);
+  const calls = useApi<Call[]>(available ? `/api/my-services/numbers/${id}/calls` : null);
   if (!available) return <EmptyState title="Calls unavailable">{reason}</EmptyState>;
   if (calls.loading) return <Loading />;
   if (!calls.data?.length) return <EmptyState title="No calls yet" />;
@@ -48,8 +48,8 @@ function Calls({ id, available, reason }: { id: number; available: boolean; reas
 }
 
 function NumberDetail({ id }: { id: string }) {
-  const n = useApi<MyNumber>(`/api/my-numbers/${id}`);
-  const f = useApi<Features>(`/api/my-numbers/${id}/features`);
+  const n = useApi<MyNumber>(`/api/my-services/numbers/${id}`);
+  const f = useApi<Features>(`/api/my-services/numbers/${id}/features`);
 
   if (n.loading) return <Loading />;
   if (n.error || !n.data) return <Container className="py-8"><ErrorText>{n.error?.status === 404 ? "Number not found." : n.error?.message}</ErrorText></Container>;
@@ -57,7 +57,7 @@ function NumberDetail({ id }: { id: string }) {
 
   return (
     <Container className="max-w-4xl py-8">
-      <Link href="/my-numbers" className="text-[13px] text-muted hover:text-ink">← My Numbers</Link>
+      <Link href="/my-services?tab=numbers" className="text-[13px] text-muted hover:text-ink">← My Services</Link>
       <div className="mt-3 mb-6 flex flex-wrap items-center gap-2">
         <IsoTag iso={num.country.iso_code} />
         <h1 className="font-mono text-xl font-semibold tabular">{prettyNumber(num.number, num.country.dial_code)}</h1>

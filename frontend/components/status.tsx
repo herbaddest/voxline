@@ -1,13 +1,18 @@
 import { Badge, cx } from "./ui";
 import {
   CONNECTION_LABEL,
+  PRODUCT_STATUS_LABEL,
+  SERVICE_STATUS_LABEL,
+  SERVICE_TYPE_LABEL,
   NUMBER_STATUS_LABEL,
   ORDER_STATUS_LABEL,
   PAYMENT_STATUS_LABEL,
   TX_STATUS_LABEL,
   dateTime,
 } from "@/lib/format";
-import type { ConnectionStatus, NumberStatus, OrderEvent, OrderStatus, PaymentStatus, TransactionStatus } from "@/lib/types";
+import type {
+  ConnectionStatus, NumberStatus, OrderEvent, OrderStatus, PaymentStatus, ProductStatus, ServiceStatus, ServiceType, TransactionStatus,
+} from "@/lib/types";
 
 const orderTone: Record<OrderStatus, "neutral" | "ok" | "warn" | "bad" | "info" | "accent"> = {
   pending: "warn",
@@ -40,6 +45,23 @@ export function NumberStatusBadge({ status }: { status: NumberStatus }) {
 export function ConnectionBadge({ status }: { status: ConnectionStatus }) {
   const tone = status === "connected" ? "ok" : status === "pending_activation" ? "warn" : status === "suspended" ? "bad" : "neutral";
   return <Badge tone={tone}>{CONNECTION_LABEL[status]}</Badge>;
+}
+
+export function ServiceTypeBadge({ type }: { type: ServiceType }) {
+  return (
+    <span className="inline-flex items-center rounded-sm border border-line-strong bg-panel px-1.5 py-px text-[11px] font-medium tracking-wide text-ink uppercase">
+      {SERVICE_TYPE_LABEL[type]}
+    </span>
+  );
+}
+
+export function ServiceStatusBadge({ status }: { status: ServiceStatus }) {
+  const tone = status === "active" ? "ok" : status === "provisioning" ? "info" : status === "suspended" ? "warn" : status === "terminated" ? "bad" : "neutral";
+  return <Badge tone={tone}>{SERVICE_STATUS_LABEL[status]}</Badge>;
+}
+
+export function ProductStatusBadge({ status }: { status: ProductStatus }) {
+  return <Badge tone={status === "active" ? "ok" : "neutral"}>{PRODUCT_STATUS_LABEL[status]}</Badge>;
 }
 
 /* ------------------------------------------------------------------ progress */

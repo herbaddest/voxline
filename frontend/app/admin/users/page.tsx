@@ -45,7 +45,7 @@ function ManageUser({ u, onDone, isSelf }: { u: AdminUser; onDone: () => void; i
     <div className="space-y-5">
       <Dl items={[
         ["Email", u.email], ["Phone", u.phone || "—"], ["Joined", date(u.created_at)], ["Last sign-in", relative(u.last_login_at)],
-        ["Wallet", cfg.data ? money(u.wallet_balance, cfg.data.currency) : u.wallet_balance], ["Numbers", u.numbers_count], ["Orders", u.orders_count],
+        ["Wallet", cfg.data ? money(u.wallet_balance, cfg.data.currency) : u.wallet_balance], ["Active numbers", u.numbers_count], ["Active proxies", u.proxies_count], ["Active RDPs", u.rdps_count], ["Orders", u.orders_count],
       ]} />
       <div className="flex flex-wrap gap-2 border-t border-line pt-4">
         <Button size="sm" variant="secondary" disabled={isSelf} loading={busy === "role"} onClick={() => patch({ role: u.role === "admin" ? "user" : "admin" }, "role")}>
@@ -99,7 +99,7 @@ export default function AdminUsersPage() {
         {list.loading && !list.data ? <Loading /> : list.data?.items.length === 0 ? <EmptyState title="No users found" /> : list.data && (
           <>
             <Table>
-              <thead><tr><Th>Name</Th><Th>Email</Th><Th>Role</Th><Th>Status</Th><Th className="text-right">Wallet</Th><Th className="text-right">Numbers</Th><Th>Joined</Th><Th /></tr></thead>
+              <thead><tr><Th>Name</Th><Th>Email</Th><Th>Role</Th><Th>Status</Th><Th className="text-right">Wallet</Th><Th className="text-right" >Services</Th><Th>Joined</Th><Th /></tr></thead>
               <tbody>
                 {list.data.items.map((u) => (
                   <tr key={u.id}>
@@ -108,7 +108,7 @@ export default function AdminUsersPage() {
                     <Td>{u.role === "admin" ? <Badge tone="accent">Admin</Badge> : <span className="text-[13px] text-muted">Customer</span>}</Td>
                     <Td>{u.is_active ? <Badge tone="ok">Active</Badge> : <Badge tone="bad">Suspended</Badge>}</Td>
                     <Td className="text-right tabular whitespace-nowrap">{cfg.data ? money(u.wallet_balance, cfg.data.currency) : "—"}</Td>
-                    <Td className="text-right tabular">{u.numbers_count}</Td>
+                    <Td className="text-right tabular whitespace-nowrap" ><span title="numbers · proxies · RDPs">{u.numbers_count} · {u.proxies_count} · {u.rdps_count}</span></Td>
                     <Td className="text-[13px] whitespace-nowrap text-muted">{date(u.created_at)}</Td>
                     <Td className="text-right"><Button size="sm" variant="secondary" onClick={() => setSelected(u)}>Manage</Button></Td>
                   </tr>

@@ -3,11 +3,12 @@
 import Link from "next/link";
 import { use, useEffect, useState } from "react";
 import { RequireAuth } from "@/components/require-auth";
-import { OrderStatusBadge, PaymentStatusBadge, ProgressSteps, Timeline } from "@/components/status";
+import { OrderStatusBadge, PaymentStatusBadge, ProgressSteps, ServiceTypeBadge, Timeline } from "@/components/status";
 import { Button, ButtonLink, Container, Dl, ErrorText, IsoTag, Loading, Notice, Panel, PanelHeader } from "@/components/ui";
 import { api, ApiError } from "@/lib/api";
 import { dateTime, money } from "@/lib/format";
 import { useApi } from "@/lib/use-api";
+import { SERVICE_NOUN, labelClass, serviceHref } from "@/lib/services";
 import type { Order, Wallet } from "@/lib/types";
 
 function Countdown({ until }: { until: string }) {
@@ -27,7 +28,7 @@ function OrderDetail({ reference }: { reference: string }) {
   const [actionError, setActionError] = useState("");
 
   async function act(kind: "pay" | "cancel") {
-    if (kind === "cancel" && !confirm("Cancel this order and release the number?")) return;
+    if (kind === "cancel" && !confirm("Cancel this order and release the reservation?")) return;
     setBusy(kind);
     setActionError("");
     try {
@@ -49,6 +50,10 @@ function OrderDetail({ reference }: { reference: string }) {
     );
 
   const halted = o.status === "failed" || o.status === "cancelled";
+  const noun = SERVICE_NOUN[o.service_type];
+  // Numbers are listed while assigned; proxies/RDPs stay listed after payment unless refunded before delivery.
+  const visible = o.service_type === "number" ? o.status === "active" : o.status !== "pending" && !(halted && o.payment_status !== "paid");
+  const href = visible ? serviceHref(o) : null;
   const insufficient = wallet.data && wallet.data.balance < o.amount;
 
   return (
@@ -56,6 +61,7 @@ function OrderDetail({ reference }: { reference: string }) {
       <Link href="/progress" className="text-[13px] text-muted hover:text-ink">← All orders</Link>
       <div className="mt-3 mb-6 flex flex-wrap items-center gap-2">
         <h1 className="text-xl font-semibold">Order {o.reference}</h1>
+        <ServiceTypeBadge type={o.service_type} />
         <OrderStatusBadge status={o.status} />
       </div>
 
@@ -70,12 +76,13 @@ function OrderDetail({ reference }: { reference: string }) {
             )}
             {o.status === "pending" && o.reserved_until && (
               <Notice tone="warn" className="mt-4" title="Awaiting payment">
-                The number is reserved for you for another <Countdown until={o.reserved_until} />. Pay from your wallet to confirm the order.
+                The {noun} is reserved for you for another <Countdown until={o.reserved_until} />. Pay from your wallet to confirm the order.
               </Notice>
             )}
             {o.status === "active" && (
-              <Notice tone="ok" className="mt-4" title="Your number is active">
-                It is now listed under <Link href="/my-numbers" className="underline">My Numbers</Link>.
+              <Notice tone="ok" className="mt-4" title={`Your ${noun} is active`}>
+                {o.service_type === "number" ? "It" : "Its access details are"} now available in{" "}
+                <Link href={href || "/my-services"} className="underline">My Services</Link>.
               </Notice>
             )}
           </Panel>
@@ -92,11 +99,13 @@ function OrderDetail({ reference }: { reference: string }) {
           <Panel>
             <div className="mb-2 flex items-center gap-2">
               <IsoTag iso={o.country_iso} />
-              <span className="font-mono font-medium tabular">{o.number}</span>
+              <span className={`font-medium ${labelClass(o.service_type)}`}>{o.item_label}</span>
             </div>
+            {o.item_detail && <p className="mb-2 text-[13px] text-muted">{o.item_detail}</p>}
             <Dl
               items={[
                 ["Country", o.country],
+                ["Reference", <span key="r" className="font-mono text-[13px]">{o.reference}</span>],
                 ["Amount", <span key="a" className="tabular">{money(o.amount, o.currency)}</span>],
                 ["Payment", <PaymentStatusBadge key="p" status={o.payment_status} />],
                 ["Ordered", dateTime(o.created_at)],
@@ -127,9 +136,13 @@ function OrderDetail({ reference }: { reference: string }) {
               </div>
             </Panel>
           )}
+          {href && (
+            <ButtonLink href={href} variant="secondary" className="w-full">View in My Services</ButtonLink>
+          )}
           {(o.status === "payment_confirmed" || o.status === "processing") && (
             <p className="text-[13px] leading-relaxed text-muted">
-              Paid orders are activated by our team. If an order cannot be fulfilled, the full amount is returned to your wallet automatically.
+              Paid orders are {o.service_type === "number" ? "activated" : "set up and delivered"} by our team. If an order cannot be fulfilled, the full
+              amount is returned to your wallet automatically.
             </p>
           )}
         </div>

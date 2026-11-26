@@ -52,15 +52,15 @@ export default function NumberDetailPage({ params }: { params: Promise<{ id: str
               {n.status !== "available" ? (
                 <Notice tone="warn">This number is reserved by another order. Check back later or choose another number.</Notice>
               ) : user ? (
-                <ButtonLink href={`/checkout/${n.id}`} className="w-full">
+                <ButtonLink href={`/checkout/number/${n.id}`} className="w-full">
                   Select this number
                 </ButtonLink>
               ) : (
                 <div className="space-y-2">
-                  <ButtonLink href={`/login?next=/checkout/${n.id}`} className="w-full">
+                  <ButtonLink href={`/login?next=/checkout/number/${n.id}`} className="w-full">
                     Sign in to continue
                   </ButtonLink>
-                  <ButtonLink href={`/register?next=/checkout/${n.id}`} variant="secondary" className="w-full">
+                  <ButtonLink href={`/register?next=/checkout/number/${n.id}`} variant="secondary" className="w-full">
                     Create an account
                   </ButtonLink>
                 </div>

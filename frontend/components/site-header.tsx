@@ -10,8 +10,10 @@ import { ButtonLink, Container, cx } from "./ui";
 const NAV = [
   { href: "/", label: "Home" },
   { href: "/numbers", label: "Numbers" },
+  { href: "/proxies", label: "Proxies" },
+  { href: "/rdps", label: "RDPs" },
   { href: "/progress", label: "Progress" },
-  { href: "/my-numbers", label: "My Numbers" },
+  { href: "/my-services", label: "My Services" },
   { href: "/wallet", label: "Wallet" },
   { href: "/account", label: "Account" },
 ];

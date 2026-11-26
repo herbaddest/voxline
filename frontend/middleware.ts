@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 
-const PROTECTED = ["/progress", "/my-numbers", "/wallet", "/account", "/checkout", "/admin"];
+const PROTECTED = ["/progress", "/my-services", "/my-numbers", "/wallet", "/account", "/checkout", "/admin"];
 const COOKIE = "voxline_session";
 
 // Fast redirect for signed-out visitors. Real authorisation happens in the FastAPI backend.

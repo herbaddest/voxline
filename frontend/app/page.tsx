@@ -2,42 +2,73 @@ import Link from "next/link";
 import { NumberList } from "@/components/numbers/number-list";
 import { ButtonLink, Container, IsoTag, Panel, PanelHeader } from "@/components/ui";
 import { serverGet } from "@/lib/server-api";
-import type { Country, PhoneNumber } from "@/lib/types";
+import { money } from "@/lib/format";
+import type { Country, Page, PhoneNumber, ProxyProduct, RDPPlan } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
 
 const STEPS = [
   ["Create an account", "Register with your email. A wallet is created for you automatically."],
   ["Add funds", "Top up your wallet through Paystack. Balances update only after the payment is verified."],
-  ["Choose a number", "Pick a number by country. Paying from your wallet confirms the order instantly."],
-  ["Track activation", "Follow each step on the Progress page. Active numbers appear under My Numbers."],
+  ["Choose a service", "Pick a number, proxy or RDP plan. Paying from your wallet confirms the order instantly."],
+  ["Track delivery", "Follow each step on the Progress page. Delivered services and their access details appear in My Services."],
 ];
 
+type Summary = { total: number; from: string | null } | null;
+function summary<T extends { price: number; currency: string }>(page: Page<T> | null): Summary {
+  if (!page) return null;
+  const first = page.items[0];
+  return { total: page.total, from: first ? money(first.price, first.currency) : null };
+}
+
 export default async function HomePage() {
-  const [countries, featured] = await Promise.all([
+  const [countries, featured, numbers, proxies, rdps] = await Promise.all([
     serverGet<Country[]>("/api/countries?with_stock=true"),
     serverGet<PhoneNumber[]>("/api/numbers/featured?limit=6"),
+    serverGet<Page<PhoneNumber>>("/api/numbers?available_only=true&sort=price_asc&page_size=1"),
+    serverGet<Page<ProxyProduct>>("/api/proxies?in_stock=true&sort=price_asc&page_size=1"),
+    serverGet<Page<RDPPlan>>("/api/rdps?in_stock=true&sort=price_asc&page_size=1"),
   ]);
+  const categories: { href: string; title: string; body: string; unit: [string, string]; data: Summary }[] = [
+    { href: "/numbers", title: "Virtual numbers", body: "Phone numbers in other countries, for verification, support lines or a local presence.", unit: ["number", "numbers"], data: summary(numbers) },
+    { href: "/proxies", title: "Proxies", body: "HTTP, HTTPS and SOCKS5 proxies by country: datacenter, ISP, residential and mobile IPs.", unit: ["product", "products"], data: summary(proxies) },
+    { href: "/rdps", title: "RDP servers", body: "Windows and Linux remote desktops with dedicated CPU, RAM and storage.", unit: ["plan", "plans"], data: summary(rdps) },
+  ];
 
   return (
     <Container className="py-10 sm:py-14">
       <section className="max-w-2xl">
-        <h1 className="text-2xl font-semibold tracking-tight sm:text-[28px]">Virtual phone numbers, without the paperwork.</h1>
+        <h1 className="text-2xl font-semibold tracking-tight sm:text-[28px]">Numbers, proxies and remote desktops from one wallet.</h1>
         <p className="mt-3 text-[15px] leading-relaxed text-muted">
-          Voxline lets you get a phone number in another country, pay for it from a prepaid wallet, and follow its activation from order to
-          delivery. Prices are listed up front and every order has a reference you can track.
+          Voxline sells virtual phone numbers, proxies and RDP servers. You pay from a prepaid wallet and can follow every order from
+          payment to delivery. Prices are listed up front, and access details are shown only to you.
         </p>
         <div className="mt-6 flex flex-wrap gap-2">
-          <ButtonLink href="/numbers">Browse available numbers</ButtonLink>
-          <ButtonLink href="/register" variant="secondary">
-            Create an account
-          </ButtonLink>
+          <ButtonLink href="/register">Create an account</ButtonLink>
+          <ButtonLink href="/numbers" variant="secondary">Browse the catalogue</ButtonLink>
         </div>
       </section>
 
-      <section className="mt-12">
+      <section className="mt-10 grid gap-px overflow-hidden rounded-md border border-line bg-line md:grid-cols-3">
+        {categories.map((c) => (
+          <Link key={c.href} href={c.href} className="group flex flex-col bg-panel p-5 hover:bg-[#fbfaf8]">
+            <p className="font-medium">{c.title}</p>
+            <p className="mt-1 flex-1 text-[13px] leading-relaxed text-muted">{c.body}</p>
+            <div className="mt-4 flex items-end justify-between gap-2 border-t border-line pt-3 text-[13px]">
+              <span className="text-muted">
+                {c.data === null ? "Catalogue unavailable" : c.data.total === 0 ? "None in stock right now" : (
+                  <>{c.data.total} {c.data.total === 1 ? c.unit[0] : c.unit[1]} · from <span className="font-medium text-ink tabular">{c.data.from}</span></>
+                )}
+              </span>
+              <span className="font-medium text-accent group-hover:text-accent-dark">Browse →</span>
+            </div>
+          </Link>
+        ))}
+      </section>
+
+      <section className="mt-10">
         <div className="mb-3 flex items-baseline justify-between">
-          <h2 className="text-[15px] font-semibold">Available countries</h2>
+          <h2 className="text-[15px] font-semibold">Numbers by country</h2>
           <Link href="/numbers" className="text-[13px] text-accent hover:text-accent-dark">All numbers →</Link>
         </div>
         {countries === null ? (
@@ -84,7 +115,8 @@ export default async function HomePage() {
           ))}
         </ol>
         <p className="mt-4 max-w-2xl text-[13px] leading-relaxed text-muted">
-          A number shows SMS or call features only after it has been connected to a telecom network. Until then, its status says so plainly.
+          A number shows SMS or call features only after it has been connected to a telecom network. Until then, its status says so
+          plainly. Proxy and RDP logins are encrypted at rest and revealed only to the account that bought them.
         </p>
       </section>
     </Container>

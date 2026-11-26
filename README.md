@@ -1,6 +1,6 @@
 # Voxline
 
-Voxline is a virtual phone number platform. Customers browse numbers by country, pay from a prepaid wallet funded through Paystack, follow each order on a Progress page and manage their numbers under My Numbers. Administrators manage inventory, countries, orders, transactions and users from a separate dashboard.
+Voxline is a marketplace for three kinds of digital services: **virtual phone numbers**, **proxies** and **RDP (remote desktop) servers**. Customers browse each catalogue by country, pay from one prepaid wallet funded through Paystack, follow every order on the Progress page and manage what they've bought under My Services. Administrators manage the catalogues, prices, stock, orders, deliveries, transactions and users from a separate dashboard.
 
 ```
 voxline/
@@ -15,11 +15,24 @@ voxline/
 Browser ──► Next.js (port 3000) ──/api/* rewrite──► FastAPI (port 8000) ──► PostgreSQL
                                                          │
                                                          ├──► Paystack API (server-side only)
-                                                         └──► Telecom provider adapter (future)
+                                                         ├──► Telecom provider adapter (future)
+                                                         └──► Proxy / RDP provider adapters (future; manual today)
 ```
 
 - The browser only ever talks to the Next.js origin. Next.js proxies `/api/*` to FastAPI, so the session cookie stays first-party and the app needs no CORS setup in production.
 - All business rules and authorisation live in the backend. Frontend route guards only improve the experience.
+
+### Service categories
+
+Each category is a self-contained module with its own models and services. Auth, wallets, payments, notifications and the order engine are shared.
+
+| Category | Catalogue model | Service instance | Handler |
+|---|---|---|---|
+| Numbers | `PhoneNumber` (one row per number) | the `PhoneNumber`, assigned to the user | `services/numbers/handler.py` |
+| Proxies | `ProxyProduct` (stock-tracked listing) | `ProxyOrder` (spec snapshot + encrypted credentials) | `services/proxies/handler.py` |
+| RDPs | `RDPPlan` (stock-tracked listing) | `RDPOrder` (spec snapshot + encrypted credentials) | `services/rdps/handler.py` |
+
+Every purchase is a row in the shared `orders` table (`service_type` = `number` / `proxy` / `rdp`), so wallet debits, refunds, the status timeline and notifications work the same way for all three. The order engine (`services/orders/service.py`) calls the category's `ServiceHandler` for anything category-specific: reserving an item, delivering it, releasing it, and ending its term. Adding a fourth category means writing a model, a handler and routes. The order engine itself doesn't change.
 
 ### Backend layout
 
@@ -30,19 +43,26 @@ backend/
 ├── core/                 config (env), security (bcrypt, JWT), deps (auth/RBAC)
 ├── middleware/           CSRF guard, auth rate limiting, security headers
 ├── models/               User, Wallet, WalletTransaction, Transaction, Country, PhoneNumber,
-│                         Order, OrderEvent, Notification, InboundMessage, CallRecord
+│                         Order, OrderEvent, Notification, InboundMessage, CallRecord,
+│                         ProxyProduct, ProxyOrder, RDPPlan, RDPOrder
 ├── schemas/              Pydantic request/response models
-├── routes/               auth, account, numbers, orders (progress), my_numbers, wallet,
-│                         payments, telecom, admin
+├── routes/               auth, account, numbers, catalog (proxies + RDPs), orders (progress),
+│                         my_numbers, my_services (proxies + RDPs, credentials), wallet,
+│                         payments, telecom, admin, admin_services
 ├── services/
 │   ├── wallet_service.py         locked, idempotent ledger credits/debits
-│   ├── order_service.py          order state machine, refunds, reservation expiry
 │   ├── paystack_service.py       initialise / verify / webhook signature / idempotent crediting
-│   ├── inventory_service.py      catalogue queries, provider sync
-│   ├── provisioning_service.py   number purchasing / activation / release
-│   ├── messaging_service.py      SMS reception
-│   ├── voice_service.py          calls
-│   └── providers/                TelecomProvider interface, NullProvider, registry
+│   ├── notification_service.py   in-app notifications
+│   ├── credentials.py            Fernet encryption for proxy / RDP access details
+│   ├── orders/                   shared order engine
+│   │   ├── service.py            state machine, wallet payment, refunds, expiry (all categories)
+│   │   ├── base.py               ServiceHandler contract
+│   │   ├── stocked.py            shared logic for stock-tracked products (proxies, RDPs)
+│   │   └── registry.py           service_type → handler
+│   ├── numbers/                  handler, inventory, provisioning, messaging, voice,
+│   │                             providers/ (TelecomProvider interface, NullProvider)
+│   ├── proxies/                  handler, catalog, provider (ProxyProvider, manual)
+│   └── rdps/                     handler, catalog, provider (RDPProvider, manual)
 ├── alembic/              migrations
 ├── scripts/              seed, create_admin, maintenance (cron)
 └── tests/                API tests (Paystack mocked)
@@ -112,6 +132,8 @@ Sign in with the admin account you created. The Admin link appears in the header
 | `MIN_DEPOSIT` / `MAX_DEPOSIT` | Deposit limits in major units. |
 | `ORDER_RESERVATION_MINUTES` | How long an unpaid order holds a number. |
 | `TELECOM_PROVIDER` | Stays `none` until a provider adapter is implemented. |
+| `CREDENTIALS_ENCRYPTION_KEY` | Fernet key that encrypts proxy and RDP access details. **Required in production.** Generate one with `python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"`. Keep it safe: if you lose it, the stored credentials can't be read. In development, a key is derived from `SECRET_KEY` if this is empty. |
+| `PROXY_PROVIDER` / `RDP_PROVIDER` | `manual` (default): admins enter access details. Change these once an automatic adapter exists. |
 
 **frontend/.env.local**
 
@@ -131,15 +153,30 @@ alembic history                                    # list revisions
 
 Always review autogenerated migrations before committing them.
 
-## Seeded inventory
+### Upgrading an existing v1 install
 
-`python -m scripts.seed` adds 12 countries and 19 sample numbers. Seeded numbers are marked `is_seeded=true` and `provider="seed"`, carry an internal note, and show a **Seeded** badge in the admin numbers table. **They are not real lines.** Before launch:
+Migration `12d1bd9c86ec` adds proxies and RDPs. It keeps existing number orders: `orders.number_snapshot` is renamed to `item_label`, and `service_type` is backfilled to `number`.
 
 ```bash
-python -m scripts.seed --purge   # deletes seeded numbers that have no orders
+cd backend && source .venv/bin/activate
+git pull                       # or copy the new files over
+pip install -r requirements.txt        # adds cryptography
+echo "CREDENTIALS_ENCRYPTION_KEY=$(python -c 'from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())')" >> .env
+echo "PROXY_PROVIDER=manual" >> .env && echo "RDP_PROVIDER=manual" >> .env
+alembic upgrade head
+python -m scripts.seed         # optional: adds the seeded proxy products and RDP plans
+cd ../frontend && npm install && npm run build
 ```
 
-Then add real numbers in **Admin → Numbers**.
+## Seeded inventory
+
+`python -m scripts.seed` adds 12 countries, 19 sample numbers, 11 proxy products and 8 RDP plans. Every seeded row is marked `is_seeded=true`, carries an internal note, and shows a **Seeded** badge in the admin tables. **Seeded numbers are not real lines, and no upstream proxies or servers sit behind the seeded proxy and RDP listings.** Before launch:
+
+```bash
+python -m scripts.seed --purge   # deletes seeded numbers, proxy products and RDP plans that have no orders
+```
+
+Then add your real inventory in **Admin → Numbers / Proxies / RDP plans**. Seeded items that already have orders are kept; archive them from the admin pages instead.
 
 ## Paystack setup
 
@@ -157,6 +194,8 @@ The payment flow:
 
 ## Order fulfilment (manual mode)
 
+### Numbers
+
 With no telecom provider connected, admins fulfil orders by hand:
 
 1. A customer pays and the order becomes **Payment confirmed**.
@@ -166,17 +205,34 @@ With no telecom provider connected, admins fulfil orders by hand:
 
 Numbers stay **Not connected** and SMS/calls stay disabled in the UI until a provider confirms the connection.
 
+### Proxies and RDPs
+
+1. A customer pays. The order becomes **Payment confirmed**, and one unit of stock is taken from the product.
+2. **Admin → Overview** shows how many orders are waiting. Open **Admin → Orders → Awaiting delivery → Manage**.
+3. Set up the proxy or server with your supplier, then enter its **access details** (host, port, username, password, plus optional customer instructions). They are encrypted straight away. Admins can replace them later but can never read them back.
+4. Move the order to **Processing**, then **Active**. The term starts now (`expires_at` = now + the plan's period), and the customer sees the service in **My Services** with a "Show access details" button.
+5. From the same dialog you can **Suspend** or **Resume** an active service. Suspension hides the credentials from the customer.
+6. If you **Cancel** or **Fail** an order before it's active, the customer is refunded and the stock goes back. If you do it after the service is active, the service is marked terminated, with no automatic refund (use a wallet adjustment if you want to give one).
+
+Customers on IP-whitelist proxies can enter their allowed IPs in My Services. The list appears in the admin order dialog so you can apply it at the supplier.
+
+When the term ends, housekeeping marks the service **expired** and the order **completed**.
+
+### Automating delivery later
+
+Implement `ProxyProvider` (`services/proxies/provider.py`) or `RDPProvider` (`services/rdps/provider.py`) for your upstream API. When `is_automatic()` returns true, `provision()` is called as the order becomes Active, and `terminate()` is called if an active service is cancelled. Register the class in `PROVIDERS` and set `PROXY_PROVIDER` / `RDP_PROVIDER`.
+
 ## Connecting a telecom provider later
 
-1. Create `backend/services/providers/<name>.py` that implements `TelecomProvider` (`services/providers/base.py`): search, availability, acquire, activate, renew, release, fetch messages, and parsing/verifying the SMS and voice webhooks.
-2. Register it in `services/providers/registry.py` and set `TELECOM_PROVIDER=<name>` plus its credentials.
+1. Create `backend/services/numbers/providers/<name>.py` that implements `TelecomProvider` (`services/numbers/providers/base.py`): search, availability, acquire, activate, renew, release, fetch messages, and parsing/verifying the SMS and voice webhooks.
+2. Register it in `services/numbers/providers/registry.py` and set `TELECOM_PROVIDER=<name>` plus its credentials.
 3. Point the provider's webhooks at `/api/telecom/sms` and `/api/telecom/voice`.
 
-The existing tables (`phone_numbers.provider*`, `inbound_messages`, `call_records`) and services (`inventory_service.sync_from_provider`, `provisioning_service`, `messaging_service`, `voice_service`) already route through the adapter. No other part of the app needs rewriting.
+The existing tables (`phone_numbers.provider*`, `inbound_messages`, `call_records`) and services (`services/numbers/inventory.sync_from_provider`, `provisioning`, `messaging`, `voice`) already route through the adapter. No other part of the app needs rewriting.
 
 ## Housekeeping
 
-Unpaid reservations and ended number terms are also checked lazily whenever relevant pages load. In production, run this on a schedule as well:
+Unpaid reservations and ended service terms (numbers, proxies and RDPs) are also checked lazily whenever relevant pages load. In production, run this on a schedule as well:
 
 ```cron
 */5 * * * * cd /srv/voxline/backend && .venv/bin/python -m scripts.maintenance
@@ -189,7 +245,7 @@ sudo -u postgres psql -c "CREATE DATABASE voxline_test OWNER voxline;"
 cd backend && pytest -q
 ```
 
-The 19 tests cover auth, CSRF, token invalidation, catalogue filters, Paystack (not configured, idempotent verify, amount mismatch, webhook signature and replay, ownership), the full order lifecycle with refunds, access isolation between users, and admin RBAC.
+The 27 tests cover auth, CSRF, token invalidation, catalogue filters, Paystack (not configured, idempotent verify, amount mismatch, webhook signature and replay, ownership), the full order lifecycle with refunds, access isolation between users, and admin RBAC. They also cover proxy and RDP catalogues and filters, stock reservation and restocking, delivery gating, encrypted storage, credential privacy (other users, anonymous visitors, list payloads, admins), suspension, term expiry, IP whitelists and admin product CRUD.
 
 ```bash
 cd frontend && npm run typecheck && npm run build
@@ -231,7 +287,7 @@ server {
 
 Terminate TLS at nginx (for example with certbot). Next.js forwards `/api/*` to FastAPI, which includes the Paystack webhook.
 
-**Before launch:** purge the seeded inventory, set live Paystack keys and the webhook URL, schedule the maintenance cron, review the Terms and Privacy pages with counsel, and change the support email on `/support`.
+**Before launch:** set `CREDENTIALS_ENCRYPTION_KEY` (and back it up), purge the seeded inventory, set live Paystack keys and the webhook URL, schedule the maintenance cron, review the Terms and Privacy pages with counsel, and change the support email on `/support`.
 
 ## Security summary
 
@@ -239,5 +295,6 @@ Terminate TLS at nginx (for example with certbot). Next.js forwards `/api/*` to 
 - JWTs in httpOnly SameSite=Lax cookies, plus a CSRF header requirement. Bearer tokens are supported for API clients.
 - Each token carries a version that is bumped on password change, "sign out everywhere" and suspension.
 - Role-based access: every `/api/admin/*` route depends on `require_admin`, and user queries are always scoped to the current user.
+- Proxy and RDP credentials are encrypted at rest (Fernet: AES-128-CBC + HMAC). They never appear in list, detail, order or admin payloads. Only the owner can decrypt them, through a dedicated endpoint that sends `Cache-Control: no-store` and works only while the service is active. Admins have write-only access. The audit log records that details were set, never the values.
 - Money changes use row locks, an immutable ledger with unique references, and a CHECK constraint that keeps balances non-negative.
 - Rate limiting on login and registration. Security headers (`nosniff`, `X-Frame-Options`, `Referrer-Policy`).

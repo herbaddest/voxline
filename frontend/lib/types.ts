@@ -93,10 +93,15 @@ export interface OrderEvent {
   created_at: string;
 }
 
+export type ServiceType = "number" | "proxy" | "rdp";
+
 export interface Order {
   reference: string;
-  phone_number_id: number;
-  number: string;
+  service_type: ServiceType;
+  item_label: string;
+  item_detail: string | null;
+  item_id: number | null;
+  service_id: number | null;
   country: string;
   country_iso: string | null;
   amount: number;
@@ -117,6 +122,120 @@ export interface AdminOrder extends Order {
   id: number;
   user_id: number;
   user_email: string | null;
+  delivery_set: boolean | null;
+  service_status: ServiceStatus | null;
+  allowed_ips: string[] | null;
+  delivery_note: string | null;
+}
+
+/* ------------------------------------------------------------------ proxies & RDPs */
+export type ProductStatus = "active" | "inactive" | "archived";
+export type ServiceStatus = "provisioning" | "active" | "suspended" | "expired" | "cancelled" | "terminated";
+export type ProxyProtocol = "http" | "https" | "socks5";
+export type ProxyIPType = "datacenter" | "residential" | "isp" | "mobile";
+export type ProxyAuthMethod = "user_pass" | "ip_whitelist" | "both";
+export type ProxyRotation = "static" | "rotating";
+export type OSFamily = "windows" | "linux";
+
+interface ProductBase {
+  id: number;
+  name: string;
+  country: Country;
+  duration_days: number;
+  price: number;
+  currency: string;
+  in_stock: boolean;
+  stock_label: string;
+  description: string | null;
+  bandwidth_gb: number | null;
+}
+
+interface AdminProductFields {
+  stock: number | null;
+  status: ProductStatus;
+  provider: string;
+  is_seeded: boolean;
+  notes: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ProxyProduct extends ProductBase {
+  city: string | null;
+  protocol: ProxyProtocol;
+  ip_type: ProxyIPType;
+  auth_method: ProxyAuthMethod;
+  rotation: ProxyRotation;
+}
+export interface AdminProxyProduct extends ProxyProduct, AdminProductFields {
+  provider_product_id: string | null;
+}
+
+export interface RDPPlan extends ProductBase {
+  location: string | null;
+  os_family: OSFamily;
+  os_name: string;
+  cpu_cores: number;
+  ram_gb: number;
+  storage_gb: number;
+  storage_type: string;
+  admin_access: boolean;
+}
+export interface AdminRDPPlan extends RDPPlan, AdminProductFields {
+  provider_plan_id: string | null;
+}
+
+interface MyServiceBase {
+  id: number;
+  order_reference: string | null;
+  country_name: string;
+  country_iso: string;
+  bandwidth_gb: number | null;
+  duration_days: number;
+  service_status: ServiceStatus;
+  credentials_available: boolean;
+  delivery_note: string | null;
+  activated_at: string | null;
+  expires_at: string | null;
+  created_at: string;
+}
+
+export interface MyProxy extends MyServiceBase {
+  product_name: string;
+  city: string | null;
+  protocol: ProxyProtocol;
+  ip_type: ProxyIPType;
+  auth_method: ProxyAuthMethod;
+  rotation: ProxyRotation;
+  allowed_ips: string[] | null;
+}
+
+export interface MyRDP extends MyServiceBase {
+  plan_name: string;
+  location: string | null;
+  os_family: OSFamily;
+  os_name: string;
+  cpu_cores: number;
+  ram_gb: number;
+  storage_gb: number;
+  storage_type: string;
+  admin_access: boolean;
+}
+
+export interface ProxyCredentials {
+  host: string;
+  port: number;
+  username: string | null;
+  password: string | null;
+  protocol: ProxyProtocol;
+  connection_string: string;
+}
+
+export interface RDPCredentials {
+  host: string;
+  port: number;
+  username: string;
+  password: string;
 }
 
 export interface Wallet {
@@ -181,6 +300,8 @@ export interface Notification {
 export interface AdminUser extends User {
   wallet_balance: number;
   numbers_count: number;
+  proxies_count: number;
+  rdps_count: number;
   orders_count: number;
 }
 
@@ -196,4 +317,11 @@ export interface AdminStats {
   currency: string;
   paystack_configured: boolean;
   telecom_provider: string;
+  proxy_products_active: number;
+  rdp_plans_active: number;
+  proxies_active: number;
+  rdps_active: number;
+  deliveries_pending: number;
+  proxy_provider: string;
+  rdp_provider: string;
 }

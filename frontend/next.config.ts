@@ -9,6 +9,14 @@ const nextConfig: NextConfig = {
   allowedDevOrigins: ["*.e2b.app", "*.e2b.dev", "localhost", "127.0.0.1"],
   // The browser only ever talks to this Next.js origin; /api/* is proxied to FastAPI.
   // This keeps the session cookie first-party and avoids CORS in production.
+  async redirects() {
+    return [
+      // v1 paths
+      { source: "/my-numbers", destination: "/my-services?tab=numbers", permanent: true },
+      { source: "/my-numbers/:id", destination: "/my-services/numbers/:id", permanent: true },
+      { source: "/checkout/:id(\\d+)", destination: "/checkout/number/:id", permanent: true },
+    ];
+  },
   async rewrites() {
     return [{ source: "/api/:path*", destination: `${BACKEND_URL}/api/:path*` }];
   },
