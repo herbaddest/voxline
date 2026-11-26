@@ -9,6 +9,7 @@ from models.user import User
 from models.wallet import WalletTransaction
 from schemas.common import Page
 from schemas.wallet import TransactionOut, WalletEntryOut, WalletOut
+from services import pricing
 from services.wallet_service import get_or_create_wallet
 
 router = APIRouter(prefix="/api/wallet", tags=["Wallet"])
@@ -18,7 +19,9 @@ router = APIRouter(prefix="/api/wallet", tags=["Wallet"])
 def get_wallet(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     wallet = get_or_create_wallet(db, user.id)
     db.commit()
-    return wallet
+    out = WalletOut.model_validate(wallet)
+    out.balance_usd = pricing.to_usd(wallet.balance, wallet.currency, pricing.current_rate(db))
+    return out
 
 
 @router.get("/ledger", response_model=Page[WalletEntryOut], summary="Wallet ledger: credits and debits")

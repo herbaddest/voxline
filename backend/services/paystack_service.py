@@ -9,6 +9,8 @@ Security rules implemented here:
 * Crediting is idempotent: the transaction row is locked, `processed_at` is set once, and the
   wallet ledger reference `DEP-<reference>` is unique in the database.
 * Amount and currency returned by Paystack must match what we initialised.
+* Order payments (purpose=order_payment) follow the same path: only after verification is the
+  wallet credited and the order debited, so an order is never marked paid on an unverified charge.
 """
 import hashlib
 import hmac
@@ -22,10 +24,11 @@ from sqlalchemy.orm import Session
 
 from core.config import settings
 from core.time import utcnow
-from models.transaction import Transaction, TransactionStatus
+from models.order import Order
+from models.transaction import Transaction, TransactionPurpose, TransactionStatus
 from models.user import User
 from models.wallet import WalletEntryKind
-from services import wallet_service
+from services import pricing, wallet_service
 from services.notification_service import notify
 
 log = logging.getLogger("voxline.paystack")
@@ -92,14 +95,38 @@ def initialize_deposit(db: Session, client: PaystackClient, user: User, amount_m
     from core.security import generate_reference
     amount_minor = amount_major * 100
     wallet = wallet_service.get_or_create_wallet(db, user.id)
+    rate = pricing.current_rate(db)
     tx = Transaction(user_id=user.id, reference=generate_reference("VXD", 14), amount=amount_minor,
-                     currency=wallet.currency, status=TransactionStatus.pending)
+                     currency=wallet.currency, status=TransactionStatus.pending,
+                     fx_rate=rate.usd_kes, amount_usd=pricing.to_usd(amount_minor, wallet.currency, rate))
     db.add(tx)
     db.flush()
     data = client.initialize(
         email=user.email, amount_minor=amount_minor, currency=wallet.currency, reference=tx.reference,
         callback_url=f"{settings.FRONTEND_URL.rstrip('/')}/wallet/callback",
         metadata={"user_id": user.id, "purpose": "wallet_deposit", "transaction_id": tx.id},
+    )
+    tx.authorization_url = data.get("authorization_url")
+    tx.access_code = data.get("access_code")
+    return tx
+
+
+def initialize_order_payment(db: Session, client: PaystackClient, user: User, order: Order) -> Transaction:
+    """Start a Paystack charge for exactly the order's KES amount (the order must be unpaid)."""
+    if not settings.paystack_configured and not client.secret_key:
+        raise PaystackNotConfigured()
+    from core.security import generate_reference
+    from services.orders import service as order_service
+    order_service.ensure_payable(db, order)
+    tx = Transaction(user_id=user.id, reference=generate_reference("VXP", 14), amount=order.amount, currency=order.currency,
+                     status=TransactionStatus.pending, purpose=TransactionPurpose.order_payment, order_id=order.id,
+                     fx_rate=order.fx_rate, amount_usd=order.price_usd)
+    db.add(tx)
+    db.flush()
+    data = client.initialize(
+        email=user.email, amount_minor=order.amount, currency=order.currency, reference=tx.reference,
+        callback_url=f"{settings.FRONTEND_URL.rstrip('/')}/wallet/callback",
+        metadata={"user_id": user.id, "purpose": "order_payment", "transaction_id": tx.id, "order_reference": order.reference},
     )
     tx.authorization_url = data.get("authorization_url")
     tx.access_code = data.get("access_code")
@@ -137,15 +164,41 @@ def apply_verification(db: Session, reference: str, data: dict) -> Transaction |
             log.error("Paystack amount mismatch for %s: got %s %s", reference, data.get("amount"), data.get("currency"))
             return tx
         wallet = wallet_service.lock_wallet(db, tx.user_id)
+        is_order = tx.purpose == TransactionPurpose.order_payment and tx.order_id is not None
         wallet_service.credit(db, wallet, tx.amount, WalletEntryKind.deposit, f"DEP-{tx.reference}",
-                              "Wallet deposit via Paystack", transaction_id=tx.id)
+                              "Paystack payment for an order" if is_order else "Wallet deposit via Paystack", transaction_id=tx.id)
         tx.status = TransactionStatus.success
         tx.paid_at = _parse_dt(data.get("paid_at")) or utcnow()
         tx.processed_at = utcnow()
-        notify(db, tx.user_id, "payment", "Deposit received",
-               f"{tx.currency} {tx.amount / 100:,.2f} was added to your wallet (ref {tx.reference}).", "/wallet")
+        if is_order:
+            _settle_order(db, tx)
+        else:
+            notify(db, tx.user_id, "payment", "Deposit received",
+                   f"{tx.currency} {tx.amount / 100:,.2f} was added to your wallet (ref {tx.reference}).", "/wallet")
     elif gw_status in ("failed", "reversed"):
         tx.status = TransactionStatus.failed
     # "abandoned" (checkout opened but not completed), "ongoing", "pending", "processing":
     # leave as pending — Paystack may still complete it, and a later verify/webhook will credit it.
     return tx
+
+
+def _settle_order(db: Session, tx: Transaction) -> None:
+    """The verified funds are already in the wallet; now pay the order with them.
+
+    If the order can no longer be paid (reservation expired, cancelled), the money simply stays in
+    the customer's wallet — nothing is lost and nothing is marked paid that wasn't.
+    """
+    from services.orders import service as order_service
+    try:
+        with db.begin_nested():
+            order_service.pay_order_after_gateway(db, tx.order_id, tx.reference)
+    except HTTPException as exc:
+        if isinstance(exc, order_service.ReservationExpired):
+            # _expire ran inside the rolled-back savepoint; release the item for real.
+            order = db.get(Order, tx.order_id)
+            if order is not None and order.status.value == "pending":
+                order_service.expire_stale_reservations(db)
+        log.info("Paystack payment %s credited to wallet; order not settled: %s", tx.reference, exc.detail)
+        notify(db, tx.user_id, "payment", "Payment received",
+               f"{tx.currency} {tx.amount / 100:,.2f} was added to your wallet, but the order could not be completed "
+               f"({exc.detail}) You can use the balance for a new order.", "/wallet")

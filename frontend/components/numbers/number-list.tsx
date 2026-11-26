@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { NUMBER_TYPE_LABEL, money, period, prettyNumber } from "@/lib/format";
+import { NUMBER_TYPE_LABEL, period, prettyNumber } from "@/lib/format";
+import { Price } from "../price";
 import type { PhoneNumber } from "@/lib/types";
 import { NumberStatusBadge } from "../status";
 import { IsoTag, cx } from "../ui";
@@ -34,7 +35,7 @@ export function NumberList({ numbers }: { numbers: PhoneNumber[] }) {
                 )}
               >
                 <span className="font-mono text-[14px] font-medium tabular">{prettyNumber(n.number, n.country.dial_code)}</span>
-                <span className="text-right text-sm font-medium tabular md:hidden">{money(n.price, n.currency)}</span>
+                <span className="row-span-2 self-start md:hidden"><Price usd={n.price_usd} kes={n.price_kes} size="sm" align="right" /></span>
                 <span className="flex items-center gap-2 text-sm">
                   <IsoTag iso={n.country.iso_code} />
                   <span className="truncate">{n.country.name}</span>
@@ -50,8 +51,8 @@ export function NumberList({ numbers }: { numbers: PhoneNumber[] }) {
                   <NumberStatusBadge status={n.status} />
                 </span>
                 <span className="hidden text-right md:block">
-                  <span className="block text-sm font-medium tabular">{money(n.price, n.currency)}</span>
-                  <span className="block text-xs text-muted">{period(n.billing_period_days)}</span>
+                  <Price usd={n.price_usd} kes={n.price_kes} size="sm" align="right" />
+                  <span className="mt-0.5 block text-[11px] text-muted">{period(n.billing_period_days)}</span>
                 </span>
                 <span className="hidden w-16 text-right text-[13px] font-medium text-accent md:block">{selectable ? "Select →" : "View"}</span>
               </Link>

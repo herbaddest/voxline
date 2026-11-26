@@ -8,7 +8,13 @@ from models.order import Order, OrderStatus, ServiceType
 from models.user import User
 from routes.serializers import order_load_options, order_out
 from schemas.common import Page
-from schemas.orders import OrderCreate, OrderOut
+from models.number import PhoneNumber
+from models.proxy import ProxyProduct
+from models.rdp import RDPPlan
+from schemas.orders import OrderCreate, OrderOut, QuoteOut
+from schemas.wallet import DepositInitOut
+from services import paystack_service, pricing
+from services.paystack_service import PaystackClient, get_client
 from services.orders import service as order_service
 
 router = APIRouter(prefix="/api", tags=["Orders & Progress"])
@@ -17,6 +23,23 @@ router = APIRouter(prefix="/api", tags=["Orders & Progress"])
 def _load(db: Session, order_id: int) -> Order:
     return db.scalar(select(Order).options(*order_load_options()).where(Order.id == order_id)
                      .execution_options(populate_existing=True))
+
+
+CATALOGUE = {ServiceType.number: PhoneNumber, ServiceType.proxy: ProxyProduct, ServiceType.rdp: RDPPlan}
+
+
+@router.get("/orders/quote", response_model=QuoteOut,
+            summary="Price breakdown for an item at the current rate: USD reference, KES price, fees, KES total")
+def quote(service_type: ServiceType, item_id: int, db: Session = Depends(get_db)):
+    item = db.get(CATALOGUE[service_type], item_id)
+    if item is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Item not found")
+    rate = pricing.current_rate(db)
+    q = pricing.quote(item.price, item.currency, rate)
+    return QuoteOut(service_type=service_type, item_id=item_id, list_price=q.list_price, list_currency=q.list_currency,
+                    price_usd=q.price_usd, price_kes=q.price_kes, fee_amount=q.fee_amount, fee_percent=float(rate.fee_percent),
+                    fee_fixed=rate.fee_fixed, total=q.total, currency=pricing.SETTLEMENT, fx_rate=float(rate.usd_kes),
+                    rate_updated_at=rate.updated_at)
 
 
 @router.post("/orders", response_model=OrderOut, status_code=status.HTTP_201_CREATED,
@@ -41,6 +64,20 @@ def pay_order(reference: str, user: User = Depends(get_current_user), db: Sessio
     order = order_service.pay_order_from_wallet(db, user, reference)
     db.commit()
     return order_out(_load(db, order.id))
+
+
+@router.post("/orders/{reference}/paystack", response_model=DepositInitOut, status_code=status.HTTP_201_CREATED,
+             summary="Pay a pending order with Paystack (charges the order's KES total)")
+def pay_with_paystack(reference: str, user: User = Depends(get_current_user), db: Session = Depends(get_db),
+                      client: PaystackClient = Depends(get_client)):
+    order = order_service.get_user_order(db, user, reference, lock=True)
+    try:
+        tx = paystack_service.initialize_order_payment(db, client, user, order)
+    except order_service.ReservationExpired:
+        db.commit()
+        raise
+    db.commit()
+    return DepositInitOut(reference=tx.reference, authorization_url=tx.authorization_url, access_code=tx.access_code)
 
 
 @router.post("/orders/{reference}/cancel", response_model=OrderOut, summary="Cancel an unpaid order")

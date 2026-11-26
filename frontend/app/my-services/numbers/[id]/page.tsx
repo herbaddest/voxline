@@ -8,6 +8,7 @@ import { Container, Dl, EmptyState, ErrorText, IsoTag, Loading, Notice, Panel, P
 import { NUMBER_TYPE_LABEL, date, dateTime, prettyNumber } from "@/lib/format";
 import { useApi } from "@/lib/use-api";
 import type { MyNumber } from "@/lib/types";
+import { Price } from "@/components/price";
 
 type Features = { sms: { available: boolean; reason: string | null }; voice: { available: boolean; reason: string | null } };
 type Message = { id: number; sender: string; body: string; received_at: string };
@@ -89,6 +90,7 @@ function NumberDetail({ id }: { id: string }) {
             items={[
               ["Country", num.country.name],
               ["Type", NUMBER_TYPE_LABEL[num.number_type]],
+              ["Paid", num.paid_usd !== null && num.paid_amount !== null ? <Price key="paid" usd={num.paid_usd} kes={num.paid_amount} size="sm" align="right" /> : "—"],
               ["Purchased", date(num.assigned_at)],
               ["Expires", num.expires_at ? date(num.expires_at) : "No expiry"],
               ["Supports", [num.sms_capable && "SMS", num.voice_capable && "Voice"].filter(Boolean).join(", ") || "—"],

@@ -9,6 +9,7 @@ import { ButtonLink, Container, EmptyState, ErrorText, IsoTag, Loading, PageHead
 import { OS_FAMILY_LABEL, PROTOCOL_LABEL, IP_TYPE_LABEL, date, prettyNumber } from "@/lib/format";
 import { useApi } from "@/lib/use-api";
 import type { MyNumber, MyProxy, MyRDP } from "@/lib/types";
+import { Price } from "@/components/price";
 
 const TABS = [
   ["numbers", "My Numbers"],
@@ -30,6 +31,10 @@ function Expires({ at }: { at: string | null }) {
   return <>{at ? date(at) : "—"}</>;
 }
 
+function Paid({ usd, kes }: { usd: number | null; kes: number | null }) {
+  return usd === null || kes === null ? <span className="text-muted">—</span> : <Price usd={usd} kes={kes} size="sm" />;
+}
+
 function NumbersTab() {
   const { data, error, loading } = useApi<MyNumber[]>("/api/my-services/numbers");
   if (error) return <div className="p-5"><ErrorText>{error.message}</ErrorText></div>;
@@ -37,12 +42,13 @@ function NumbersTab() {
   if (!data.length) return <Empty what="numbers" browse="Browse numbers" href="/numbers" />;
   return (
     <Table>
-      <thead><tr><Th>Number</Th><Th>Country</Th><Th>Purchased</Th><Th>Expires</Th><Th>Status</Th><Th /></tr></thead>
+      <thead><tr><Th>Number</Th><Th>Country</Th><Th>Paid</Th><Th>Purchased</Th><Th>Expires</Th><Th>Status</Th><Th /></tr></thead>
       <tbody>
         {data.map((n) => (
           <tr key={n.id}>
             <Td className="font-mono font-medium tabular whitespace-nowrap">{prettyNumber(n.number, n.country.dial_code)}</Td>
             <Td><span className="flex items-center gap-2 whitespace-nowrap"><IsoTag iso={n.country.iso_code} />{n.country.name}</span></Td>
+            <Td><Paid usd={n.paid_usd} kes={n.paid_amount} /></Td>
             <Td className="whitespace-nowrap">{date(n.assigned_at)}</Td>
             <Td className="whitespace-nowrap">{n.expires_at ? date(n.expires_at) : "No expiry"}</Td>
             <Td><div className="flex flex-wrap gap-1.5"><NumberStatusBadge status={n.status} /><ConnectionBadge status={n.connection_status} /></div></Td>
@@ -61,13 +67,14 @@ function ProxiesTab() {
   if (!data.length) return <Empty what="proxies" browse="Browse proxies" href="/proxies" />;
   return (
     <Table>
-      <thead><tr><Th>Proxy</Th><Th>Location</Th><Th>Type</Th><Th>Expires</Th><Th>Status</Th><Th /></tr></thead>
+      <thead><tr><Th>Proxy</Th><Th>Location</Th><Th>Type</Th><Th>Paid</Th><Th>Expires</Th><Th>Status</Th><Th /></tr></thead>
       <tbody>
         {data.map((p) => (
           <tr key={p.id}>
             <Td><span className="font-medium">{p.product_name}</span><span className="block font-mono text-xs text-muted">{p.order_reference}</span></Td>
             <Td><span className="flex items-center gap-2 whitespace-nowrap"><IsoTag iso={p.country_iso} />{p.city || p.country_name}</span></Td>
             <Td className="text-[13px] whitespace-nowrap">{PROTOCOL_LABEL[p.protocol]}<span className="block text-xs text-muted">{IP_TYPE_LABEL[p.ip_type]}</span></Td>
+            <Td><Paid usd={p.paid_usd} kes={p.paid_amount} /></Td>
             <Td className="whitespace-nowrap"><Expires at={p.expires_at} /></Td>
             <Td><ServiceStatusBadge status={p.service_status} /></Td>
             <Td className="text-right"><ButtonLink href={`/my-services/proxies/${p.id}`} variant="secondary" size="sm">{p.service_status === "active" ? "Connect" : "Details"}</ButtonLink></Td>
@@ -85,13 +92,14 @@ function RDPsTab() {
   if (!data.length) return <Empty what="RDP servers" browse="Browse RDP plans" href="/rdps" />;
   return (
     <Table>
-      <thead><tr><Th>Server</Th><Th>Location</Th><Th>Specs</Th><Th>Expires</Th><Th>Status</Th><Th /></tr></thead>
+      <thead><tr><Th>Server</Th><Th>Location</Th><Th>Specs</Th><Th>Paid</Th><Th>Expires</Th><Th>Status</Th><Th /></tr></thead>
       <tbody>
         {data.map((r) => (
           <tr key={r.id}>
             <Td><span className="font-medium">{r.plan_name}</span><span className="block font-mono text-xs text-muted">{r.order_reference}</span></Td>
             <Td><span className="flex items-center gap-2 whitespace-nowrap"><IsoTag iso={r.country_iso} />{r.location || r.country_name}</span></Td>
             <Td className="text-[13px] whitespace-nowrap">{OS_FAMILY_LABEL[r.os_family]} · {r.cpu_cores} vCPU · {r.ram_gb} GB<span className="block text-xs text-muted">{r.os_name}</span></Td>
+            <Td><Paid usd={r.paid_usd} kes={r.paid_amount} /></Td>
             <Td className="whitespace-nowrap"><Expires at={r.expires_at} /></Td>
             <Td><ServiceStatusBadge status={r.service_status} /></Td>
             <Td className="text-right"><ButtonLink href={`/my-services/rdps/${r.id}`} variant="secondary" size="sm">{r.service_status === "active" ? "Connect" : "Details"}</ButtonLink></Td>

@@ -27,6 +27,7 @@ def _out(db: Session, n: PhoneNumber, user: User) -> MyNumberOut:
     o = _latest_order(db, n, user)
     if o:
         out.order_reference, out.order_status = o.reference, o.status.value
+        out.paid_usd, out.paid_amount, out.paid_currency = o.price_usd, o.amount, o.currency
     return out
 
 

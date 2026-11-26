@@ -2,6 +2,8 @@
 from datetime import datetime
 from ipaddress import ip_network
 
+from typing import Literal
+
 from pydantic import BaseModel, Field, field_validator
 
 from models.base import ProductStatus, ServiceStatus
@@ -25,6 +27,8 @@ class ProxyProductOut(ORMModel):
     duration_days: int
     price: int
     currency: str
+    price_usd: int = 0   # derived by services/pricing.py
+    price_kes: int = 0
     in_stock: bool
     stock_label: str = ""
     description: str | None
@@ -52,6 +56,7 @@ class _ProxyFields(BaseModel):
     bandwidth_gb: int | None = Field(default=None, ge=1, le=100_000)
     duration_days: int = Field(ge=1, le=3650)
     price: int = Field(gt=0, description="Minor units")
+    currency: Literal["USD", "KES"] = Field(default="KES", description="Pricing currency of `price` (USD or KES)")
     stock: int | None = Field(default=None, ge=0, le=1_000_000, description="Leave empty for unlimited")
     status: ProductStatus = ProductStatus.active
     description: str | None = Field(default=None, max_length=500)
@@ -75,6 +80,7 @@ class ProxyProductUpdate(BaseModel):
     bandwidth_gb: int | None = Field(default=None, ge=1, le=100_000)
     duration_days: int | None = Field(default=None, ge=1, le=3650)
     price: int | None = Field(default=None, gt=0)
+    currency: Literal["USD", "KES"] | None = None
     stock: int | None = Field(default=None, ge=0, le=1_000_000)
     status: ProductStatus | None = None
     description: str | None = Field(default=None, max_length=500)
@@ -100,6 +106,8 @@ class RDPPlanOut(ORMModel):
     duration_days: int
     price: int
     currency: str
+    price_usd: int = 0   # derived by services/pricing.py
+    price_kes: int = 0
     in_stock: bool
     stock_label: str = ""
     description: str | None
@@ -130,6 +138,7 @@ class RDPPlanCreate(BaseModel):
     admin_access: bool = True
     duration_days: int = Field(ge=1, le=3650)
     price: int = Field(gt=0)
+    currency: Literal["USD", "KES"] = Field(default="KES", description="Pricing currency of `price` (USD or KES)")
     stock: int | None = Field(default=None, ge=0, le=1_000_000)
     status: ProductStatus = ProductStatus.active
     description: str | None = Field(default=None, max_length=500)
@@ -152,6 +161,7 @@ class RDPPlanUpdate(BaseModel):
     admin_access: bool | None = None
     duration_days: int | None = Field(default=None, ge=1, le=3650)
     price: int | None = Field(default=None, gt=0)
+    currency: Literal["USD", "KES"] | None = None
     stock: int | None = Field(default=None, ge=0, le=1_000_000)
     status: ProductStatus | None = None
     description: str | None = Field(default=None, max_length=500)
@@ -164,6 +174,9 @@ class RDPPlanUpdate(BaseModel):
 class MyProxyOut(ORMModel):
     id: int
     order_reference: str | None = None
+    paid_usd: int | None = None    # from the order's pricing snapshot
+    paid_amount: int | None = None # KES charged
+    paid_currency: str | None = None
     product_name: str
     country_name: str
     country_iso: str
@@ -186,6 +199,9 @@ class MyProxyOut(ORMModel):
 class MyRDPOut(ORMModel):
     id: int
     order_reference: str | None = None
+    paid_usd: int | None = None    # from the order's pricing snapshot
+    paid_amount: int | None = None # KES charged
+    paid_currency: str | None = None
     plan_name: str
     country_name: str
     country_iso: str

@@ -9,6 +9,7 @@ import { Container, Dl, ErrorText, IsoTag, Loading, Notice, Panel, PanelHeader }
 import { date, dateTime, duration, gb } from "@/lib/format";
 import { useApi } from "@/lib/use-api";
 import type { MyRDP, RDPCredentials } from "@/lib/types";
+import { Price } from "@/components/price";
 
 function RDPDetail({ id }: { id: string }) {
   const { data: r, error, loading } = useApi<MyRDP>(`/api/my-services/rdps/${id}`);
@@ -60,6 +61,7 @@ function RDPDetail({ id }: { id: string }) {
               ["Storage", `${r.storage_gb} GB ${r.storage_type}`],
               ["Bandwidth", gb(r.bandwidth_gb)],
               ["Access", r.admin_access ? "Administrator" : "Standard user"],
+              ["Paid", r.paid_usd !== null && r.paid_amount !== null ? <Price key="paid" usd={r.paid_usd} kes={r.paid_amount} size="sm" align="right" /> : "—"],
               ["Period", duration(r.duration_days)],
               ["Activated", dateTime(r.activated_at)],
               ["Expires", date(r.expires_at)],

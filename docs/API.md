@@ -13,6 +13,7 @@ In development these are available at `http://localhost:8000/api/docs` and also 
 | Topic | Rule |
 |---|---|
 | Base path | Every endpoint lives under `/api`. |
+| Currencies | Catalogue items have `price` + `currency` (`USD` or `KES`) and the derived `price_usd` / `price_kes`. Customers are charged in KES. Orders freeze `price_usd`, `price_kes`, `fee_amount`, `fx_rate` and `amount` (the KES charged). |
 | Money | Integers in **minor units** (`150000` = KES 1,500.00). The only exception is `POST /api/payments/paystack/initialize`, where `amount` is in major units, because that is what users type in. |
 | Auth (browser) | `POST /api/auth/login` sets an httpOnly `voxline_session` cookie (SameSite=Lax). Any state-changing request that relies on that cookie **must** send `X-Requested-With: voxline` (CSRF guard). |
 | Auth (API clients) | Send `Authorization: Bearer <access_token>`, using the `access_token` returned by login/register. Requests with a bearer token don't need the CSRF header. |
@@ -66,11 +67,18 @@ In development these are available at `http://localhost:8000/api/docs` and also 
 | GET | `/api/rdps` | Filters: `country`, `os_family` (`windows`, `linux`), `min_ram` (GB), `q`, `in_stock`, `sort` (`price_asc`, `price_desc`, `ram`, `newest`). |
 | GET | `/api/rdps/{id}` | A single listed plan: location, OS, CPU cores, RAM, storage, bandwidth, period, price, availability. |
 
+### Pricing
+| Method | Path | Description |
+|---|---|---|
+| GET | `/api/pricing` | `{base: "USD", quote: "KES", usd_kes_rate, fee_percent, fee_fixed, updated_at, source}` |
+| GET | `/api/orders/quote` | `?service_type=&item_id=` returns `{list_price, list_currency, price_usd, price_kes, fee_amount, fee_percent, fee_fixed, total, currency, fx_rate, rate_updated_at}`. `total` is what will be charged. |
+
 ### Orders & Progress
 | Method | Path | Description |
 |---|---|---|
 | POST | `/api/orders` | `{service_type, item_id, pay_now=true}`. `service_type` is `number`, `proxy` or `rdp`. `item_id` is the phone number, proxy product or RDP plan ID. This reserves the item (proxies and RDPs take one unit of stock). If `pay_now` is set and the balance is enough, it pays from the wallet straight away; otherwise the order stays `pending` for `ORDER_RESERVATION_MINUTES`. |
 | POST | `/api/orders/{reference}/pay` | Pays a pending order from the wallet. Returns 402 if the balance is too low. |
+| POST | `/api/orders/{reference}/paystack` | Starts a Paystack charge for the order's exact KES `amount` and returns `{reference, authorization_url}`. After `/api/payments/paystack/verify/{reference}` or the webhook confirms the payment server-side, the funds are credited and the order is paid (`payment_method: "paystack"`). The transaction's `order_reference` links back to the order. |
 | POST | `/api/orders/{reference}/cancel` | Cancels an **unpaid** order and releases the reservation. |
 | GET | `/api/progress` | The user's orders across all categories. Filters: `status`, `service_type`, `open_only`. |
 | GET | `/api/progress/{reference}` | One order, with the full `events` timeline. |
@@ -137,6 +145,8 @@ How a payment is processed safely:
 ### Admin (role `admin` required; other users get 403)
 | Method | Path | Description |
 |---|---|---|
+| GET | `/api/admin/pricing/history` | Every rate and fee change, newest first, with `created_by_email`. |
+| POST | `/api/admin/pricing` | `{usd_kes_rate, fee_percent=0, fee_fixed=0, note?}` adds a new rate version that applies to new orders only. |
 | GET | `/api/admin/stats` | Platform counts (including active proxies/RDPs, listed products and `deliveries_pending`), plus Paystack, telecom and proxy/RDP provider status. |
 | POST | `/api/admin/maintenance/run` | Expires stale reservations and ended terms. |
 | GET / POST | `/api/admin/countries` | List or create countries. |

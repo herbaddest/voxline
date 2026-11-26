@@ -27,8 +27,14 @@ class OrderOut(ORMModel):
     service_id: int | None = None    # service instance in My Services
     country: str = Field(validation_alias="country_snapshot")
     country_iso: str | None
-    amount: int
+    amount: int                     # total charged (KES) = price_kes + fee_amount
     currency: str
+    list_price: int
+    list_currency: str
+    price_usd: int                  # USD reference at order time
+    price_kes: int                  # KES before fees
+    fee_amount: int
+    fx_rate: float                  # KES per USD used for this order
     billing_period_days: int | None
     status: OrderStatus
     payment_status: PaymentStatus
@@ -49,6 +55,22 @@ class AdminOrderOut(OrderOut):
     service_status: str | None = None      # proxy/RDP instance status
     allowed_ips: list[str] | None = None   # proxy: customer whitelist
     delivery_note: str | None = None
+
+
+class QuoteOut(BaseModel):
+    service_type: ServiceType
+    item_id: int
+    list_price: int
+    list_currency: str
+    price_usd: int
+    price_kes: int
+    fee_amount: int
+    fee_percent: float
+    fee_fixed: int
+    total: int                      # amount that will be charged
+    currency: str                   # settlement currency (KES)
+    fx_rate: float
+    rate_updated_at: datetime | None
 
 
 class OrderStatusUpdate(BaseModel):

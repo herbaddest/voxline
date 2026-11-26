@@ -2,7 +2,7 @@ import Link from "next/link";
 import { NumberList } from "@/components/numbers/number-list";
 import { ButtonLink, Container, IsoTag, Panel, PanelHeader } from "@/components/ui";
 import { serverGet } from "@/lib/server-api";
-import { money } from "@/lib/format";
+import { Price } from "@/components/price";
 import type { Country, Page, PhoneNumber, ProxyProduct, RDPPlan } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
@@ -14,11 +14,11 @@ const STEPS = [
   ["Track delivery", "Follow each step on the Progress page. Delivered services and their access details appear in My Services."],
 ];
 
-type Summary = { total: number; from: string | null } | null;
-function summary<T extends { price: number; currency: string }>(page: Page<T> | null): Summary {
+type Summary = { total: number; from: { usd: number; kes: number } | null } | null;
+function summary<T extends { price_usd: number; price_kes: number }>(page: Page<T> | null): Summary {
   if (!page) return null;
   const first = page.items[0];
-  return { total: page.total, from: first ? money(first.price, first.currency) : null };
+  return { total: page.total, from: first ? { usd: first.price_usd, kes: first.price_kes } : null };
 }
 
 export default async function HomePage() {
@@ -29,10 +29,10 @@ export default async function HomePage() {
     serverGet<Page<ProxyProduct>>("/api/proxies?in_stock=true&sort=price_asc&page_size=1"),
     serverGet<Page<RDPPlan>>("/api/rdps?in_stock=true&sort=price_asc&page_size=1"),
   ]);
-  const categories: { href: string; title: string; body: string; unit: [string, string]; data: Summary }[] = [
-    { href: "/numbers", title: "Virtual numbers", body: "Phone numbers in other countries, for verification, support lines or a local presence.", unit: ["number", "numbers"], data: summary(numbers) },
-    { href: "/proxies", title: "Proxies", body: "HTTP, HTTPS and SOCKS5 proxies by country: datacenter, ISP, residential and mobile IPs.", unit: ["product", "products"], data: summary(proxies) },
-    { href: "/rdps", title: "RDP servers", body: "Windows and Linux remote desktops with dedicated CPU, RAM and storage.", unit: ["plan", "plans"], data: summary(rdps) },
+  const categories: { href: string; title: string; body: string; unit: [string, string]; short: string; data: Summary }[] = [
+    { href: "/numbers", title: "Virtual numbers", body: "Phone numbers in other countries, for verification, support lines or a local presence.", unit: ["number", "numbers"], short: "numbers", data: summary(numbers) },
+    { href: "/proxies", title: "Proxies", body: "HTTP, HTTPS and SOCKS5 proxies by country: datacenter, ISP, residential and mobile IPs.", unit: ["product", "products"], short: "proxies", data: summary(proxies) },
+    { href: "/rdps", title: "RDP servers", body: "Windows and Linux remote desktops with dedicated CPU, RAM and storage.", unit: ["plan", "plans"], short: "RDPs", data: summary(rdps) },
   ];
 
   return (
@@ -44,8 +44,10 @@ export default async function HomePage() {
           payment to delivery. Prices are listed up front, and access details are shown only to you.
         </p>
         <div className="mt-6 flex flex-wrap gap-2">
+          <ButtonLink href="/numbers" variant="secondary">Numbers</ButtonLink>
+          <ButtonLink href="/proxies" variant="secondary">Proxies</ButtonLink>
+          <ButtonLink href="/rdps" variant="secondary">RDPs</ButtonLink>
           <ButtonLink href="/register">Create an account</ButtonLink>
-          <ButtonLink href="/numbers" variant="secondary">Browse the catalogue</ButtonLink>
         </div>
       </section>
 
@@ -55,12 +57,15 @@ export default async function HomePage() {
             <p className="font-medium">{c.title}</p>
             <p className="mt-1 flex-1 text-[13px] leading-relaxed text-muted">{c.body}</p>
             <div className="mt-4 flex items-end justify-between gap-2 border-t border-line pt-3 text-[13px]">
-              <span className="text-muted">
-                {c.data === null ? "Catalogue unavailable" : c.data.total === 0 ? "None in stock right now" : (
-                  <>{c.data.total} {c.data.total === 1 ? c.unit[0] : c.unit[1]} · from <span className="font-medium text-ink tabular">{c.data.from}</span></>
-                )}
-              </span>
-              <span className="font-medium text-accent group-hover:text-accent-dark">Browse →</span>
+              {c.data === null ? <span className="text-muted">Catalogue unavailable</span> : c.data.total === 0 || !c.data.from ? (
+                <span className="text-muted">None in stock right now</span>
+              ) : (
+                <div>
+                  <p className="mb-1 text-xs text-muted">{c.data.total} {c.data.total === 1 ? c.unit[0] : c.unit[1]} · from</p>
+                  <Price usd={c.data.from.usd} kes={c.data.from.kes} size="sm" />
+                </div>
+              )}
+              <span className="font-medium text-accent group-hover:text-accent-dark">Browse {c.short} →</span>
             </div>
           </Link>
         ))}

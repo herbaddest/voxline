@@ -9,6 +9,7 @@ from sqlalchemy.orm import joinedload, selectinload
 from models.order import Order, ServiceType
 from schemas.orders import AdminOrderOut, OrderOut
 from schemas.products import MyProxyOut, MyRDPOut, ProxyProductOut, RDPPlanOut
+from services import pricing
 from services.catalog_common import stock_label
 
 
@@ -47,16 +48,22 @@ def order_out(order: Order, admin: bool = False) -> OrderOut:
     return out
 
 
-def product_out(p, schema=None):
+def product_out(p, schema=None, *, rate: pricing.Rate):
     schema = schema or (ProxyProductOut if hasattr(p, "protocol") else RDPPlanOut)
     out = schema.model_validate(p)
     out.stock_label = stock_label(p.stock)
-    return out
+    return pricing.apply_prices(out, p, rate)
+
+
+def number_out(n, schema, rate: pricing.Rate):
+    return pricing.apply_prices(schema.model_validate(n), n, rate)
 
 
 def my_service_out(inst):
     schema = MyProxyOut if hasattr(inst, "protocol") else MyRDPOut
     out = schema.model_validate(inst)
-    out.order_reference = inst.order.reference if inst.order else None
+    if inst.order:
+        out.order_reference = inst.order.reference
+        out.paid_usd, out.paid_amount, out.paid_currency = inst.order.price_usd, inst.order.amount, inst.order.currency
     out.credentials_available = inst.credentials_enc is not None
     return out

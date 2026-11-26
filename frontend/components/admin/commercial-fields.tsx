@@ -2,7 +2,8 @@
 
 import { Field, Input, Select, Textarea } from "@/components/ui";
 import { PRODUCT_STATUS_LABEL } from "@/lib/format";
-import type { Country, ProductStatus } from "@/lib/types";
+import type { Country, PriceCurrency, ProductStatus } from "@/lib/types";
+import { PriceInput } from "./price-input";
 import type { commercialFields } from "./product-table";
 
 type F = ReturnType<typeof commercialFields>;
@@ -23,8 +24,8 @@ export function CommercialFields({ f, set, countries, top }: { f: F; set: (k: ke
   }
   return (
     <>
-      <div className="grid gap-4 sm:grid-cols-4">
-        <Field label="Price (major units)"><Input required type="number" min="0.01" step="0.01" value={f.price} onChange={(e) => set("price", e.target.value)} /></Field>
+      <div className="grid gap-4 sm:grid-cols-[1.6fr_1fr_1fr_1fr]">
+        <Field label="Price" hint="KES is charged at the current rate"><PriceInput amount={f.price} currency={f.currency} onAmount={(v) => set("price", v)} onCurrency={(v: PriceCurrency) => set("currency", v)} /></Field>
         <Field label="Period (days)"><Input required type="number" min="1" max="3650" value={f.duration_days} onChange={(e) => set("duration_days", e.target.value)} /></Field>
         <Field label="Stock" hint="Empty = unlimited"><Input type="number" min="0" value={f.stock} onChange={(e) => set("stock", e.target.value)} /></Field>
         <Field label="Status">

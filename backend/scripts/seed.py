@@ -13,6 +13,8 @@ Usage (from backend/):
 """
 import sys
 
+from decimal import Decimal
+
 from sqlalchemy import delete, select
 
 from core.config import settings
@@ -53,31 +55,32 @@ NUMBERS = [
 
 SEED_NOTE = "Seeded development listing: fulfilled manually, no upstream stock behind it."
 
-# (name, iso, city, protocol, ip_type, auth, rotation, bandwidth_gb, days, price_major, stock)
+# Proxies and RDP plans are priced in USD (KES is derived at the current rate); numbers are priced in KES.
+# (name, iso, city, protocol, ip_type, auth, rotation, bandwidth_gb, days, price_usd, stock)
 PROXIES = [
-    ("Nairobi Datacenter HTTP", "KE", "Nairobi", "http", "datacenter", "user_pass", "static", None, 30, 450, 25),
-    ("Nairobi Datacenter SOCKS5", "KE", "Nairobi", "socks5", "datacenter", "both", "static", None, 30, 550, 15),
-    ("Kenya Residential Rotating", "KE", None, "https", "residential", "user_pass", "rotating", 5, 30, 1800, 10),
-    ("Lagos ISP Static", "NG", "Lagos", "http", "isp", "both", "static", 50, 30, 1500, 8),
-    ("Johannesburg Datacenter", "ZA", "Johannesburg", "https", "datacenter", "user_pass", "static", None, 30, 600, 20),
-    ("London Datacenter HTTPS", "GB", "London", "https", "datacenter", "user_pass", "static", None, 30, 700, 30),
-    ("UK Residential Rotating", "GB", None, "socks5", "residential", "user_pass", "rotating", 10, 30, 3200, 6),
-    ("New York ISP Static", "US", "New York", "http", "isp", "both", "static", 100, 30, 1900, 12),
-    ("US Mobile 4G", "US", None, "socks5", "mobile", "user_pass", "rotating", 5, 7, 2500, 3),
-    ("Frankfurt Datacenter SOCKS5", "DE", "Frankfurt", "socks5", "datacenter", "ip_whitelist", "static", None, 30, 650, 20),
-    ("Amsterdam Datacenter HTTP", "NL", "Amsterdam", "http", "datacenter", "user_pass", "static", None, 90, 1700, None),
+    ("Nairobi Datacenter HTTP", "KE", "Nairobi", "http", "datacenter", "user_pass", "static", None, 30, "3.50", 25),
+    ("Nairobi Datacenter SOCKS5", "KE", "Nairobi", "socks5", "datacenter", "both", "static", None, 30, "4.25", 15),
+    ("Kenya Residential Rotating", "KE", None, "https", "residential", "user_pass", "rotating", 5, 30, "13.90", 10),
+    ("Lagos ISP Static", "NG", "Lagos", "http", "isp", "both", "static", 50, 30, "11.50", 8),
+    ("Johannesburg Datacenter", "ZA", "Johannesburg", "https", "datacenter", "user_pass", "static", None, 30, "4.60", 20),
+    ("London Datacenter HTTPS", "GB", "London", "https", "datacenter", "user_pass", "static", None, 30, "5.40", 30),
+    ("UK Residential Rotating", "GB", None, "socks5", "residential", "user_pass", "rotating", 10, 30, "24.60", 6),
+    ("New York ISP Static", "US", "New York", "http", "isp", "both", "static", 100, 30, "14.60", 12),
+    ("US Mobile 4G", "US", None, "socks5", "mobile", "user_pass", "rotating", 5, 7, "19.25", 3),
+    ("Frankfurt Datacenter SOCKS5", "DE", "Frankfurt", "socks5", "datacenter", "ip_whitelist", "static", None, 30, "5.00", 20),
+    ("Amsterdam Datacenter HTTP", "NL", "Amsterdam", "http", "datacenter", "user_pass", "static", None, 90, "13.10", None),
 ]
 
-# (name, iso, location, os_family, os_name, cpu, ram, storage, storage_type, bandwidth_gb, admin, days, price_major, stock)
+# (name, iso, location, os_family, os_name, cpu, ram, storage, storage_type, bandwidth_gb, admin, days, price_usd, stock)
 RDPS = [
-    ("Starter Windows", "KE", "Nairobi", "windows", "Windows Server 2022", 2, 4, 60, "SSD", 1000, True, 30, 2500, 5),
-    ("Business Windows", "KE", "Nairobi", "windows", "Windows Server 2022", 4, 8, 120, "NVMe", 2000, True, 30, 4800, 3),
-    ("Johannesburg Linux Desktop", "ZA", "Johannesburg", "linux", "Ubuntu 24.04 + XFCE", 2, 4, 80, "SSD", None, True, 30, 2200, 6),
-    ("London Windows Standard", "GB", "London", "windows", "Windows Server 2022", 2, 4, 80, "NVMe", None, True, 30, 3200, 10),
-    ("London Windows Pro", "GB", "London", "windows", "Windows Server 2022", 8, 16, 250, "NVMe", None, True, 30, 8500, 4),
-    ("Virginia Windows", "US", "Ashburn, VA", "windows", "Windows Server 2019", 4, 8, 160, "SSD", None, True, 30, 4200, 8),
-    ("Frankfurt Linux Workstation", "DE", "Frankfurt", "linux", "Debian 12 + GNOME", 4, 8, 160, "NVMe", None, True, 30, 3900, 5),
-    ("Amsterdam Windows Quarterly", "NL", "Amsterdam", "windows", "Windows Server 2022", 2, 4, 80, "SSD", None, True, 90, 8900, None),
+    ("Starter Windows", "KE", "Nairobi", "windows", "Windows Server 2022", 2, 4, 60, "SSD", 1000, True, 30, "19.25", 5),
+    ("Business Windows", "KE", "Nairobi", "windows", "Windows Server 2022", 4, 8, 120, "NVMe", 2000, True, 30, "36.90", 3),
+    ("Johannesburg Linux Desktop", "ZA", "Johannesburg", "linux", "Ubuntu 24.04 + XFCE", 2, 4, 80, "SSD", None, True, 30, "16.90", 6),
+    ("London Windows Standard", "GB", "London", "windows", "Windows Server 2022", 2, 4, 80, "NVMe", None, True, 30, "24.60", 10),
+    ("London Windows Pro", "GB", "London", "windows", "Windows Server 2022", 8, 16, 250, "NVMe", None, True, 30, "65.40", 4),
+    ("Virginia Windows", "US", "Ashburn, VA", "windows", "Windows Server 2019", 4, 8, 160, "SSD", None, True, 30, "32.30", 8),
+    ("Frankfurt Linux Workstation", "DE", "Frankfurt", "linux", "Debian 12 + GNOME", 4, 8, 160, "NVMe", None, True, 30, "30.00", 5),
+    ("Amsterdam Windows Quarterly", "NL", "Amsterdam", "windows", "Windows Server 2022", 2, 4, 80, "SSD", None, True, 90, "68.50", None),
 ]
 
 
@@ -109,7 +112,7 @@ def seed() -> None:
             db.add(ProxyProduct(
                 name=name, country_id=by_iso[iso].id, city=city, protocol=ProxyProtocol(proto), ip_type=ProxyIPType(ip_type),
                 auth_method=ProxyAuthMethod(auth), rotation=ProxyRotation(rot), bandwidth_gb=bw, duration_days=days,
-                price=price * 100, currency=settings.CURRENCY, stock=stock, provider="manual", is_seeded=True, notes=SEED_NOTE,
+                price=int(Decimal(price) * 100), currency="USD", stock=stock, provider="manual", is_seeded=True, notes=SEED_NOTE,
                 description="1 dedicated IP" if rot == "static" else "Rotating pool, new IP per request or session",
             ))
             proxies_added += 1
@@ -120,7 +123,7 @@ def seed() -> None:
             db.add(RDPPlan(
                 name=name, country_id=by_iso[iso].id, location=loc, os_family=OSFamily(fam), os_name=os_name, cpu_cores=cpu,
                 ram_gb=ram, storage_gb=disk, storage_type=dtype, bandwidth_gb=bw, admin_access=admin, duration_days=days,
-                price=price * 100, currency=settings.CURRENCY, stock=stock, provider="manual", is_seeded=True, notes=SEED_NOTE,
+                price=int(Decimal(price) * 100), currency="USD", stock=stock, provider="manual", is_seeded=True, notes=SEED_NOTE,
             ))
             rdps_added += 1
         db.commit()

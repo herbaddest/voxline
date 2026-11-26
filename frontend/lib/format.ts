@@ -14,6 +14,21 @@ export function money(minor: number, currency: string): string {
   }
 }
 
+/** "$3.85 USD" — the primary, reference price. */
+export function usd(minor: number): string {
+  return `$${(minor / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} USD`;
+}
+
+/** "KES 500.00" — the settlement currency (what Paystack / the wallet charge). */
+export function kes(minor: number): string {
+  return `KES ${(minor / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+}
+
+/** Exchange rate as shown to people: "1 USD = KES 129.90". */
+export function rateLabel(rate: number): string {
+  return `1 USD = KES ${rate.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 4 })}`;
+}
+
 export function date(value: string | null | undefined): string {
   if (!value) return "—";
   return new Date(value).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });

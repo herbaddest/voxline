@@ -12,6 +12,7 @@ from routes.serializers import product_out
 from schemas.common import Page
 from schemas.numbers import CountryOut
 from schemas.products import ProxyProductOut, RDPPlanOut
+from services import pricing
 from services.catalog_common import countries_with_product_counts
 from services.proxies import catalog as proxy_catalog
 from services.rdps import catalog as rdp_catalog
@@ -25,10 +26,17 @@ def _countries(db: Session, model) -> list[CountryOut]:
             for c, n in countries_with_product_counts(db, model)]
 
 
-def _page(db: Session, stmt, order_by, page: int, page_size: int):
+def _page(db: Session, stmt, order_by, page: int, page_size: int, rate: pricing.Rate):
     total = db.scalar(select(func.count()).select_from(stmt.order_by(None).subquery()))
     items = db.scalars(stmt.order_by(*order_by).offset((page - 1) * page_size).limit(page_size)).unique().all()
-    return Page(items=[product_out(p) for p in items], total=total, page=page, page_size=page_size)
+    return Page(items=[product_out(p, rate=rate) for p in items], total=total, page=page, page_size=page_size)
+
+
+def _sorts(model, rate: pricing.Rate, extra: dict) -> dict:
+    """Price sorts compare KES values so USD- and KES-priced items interleave correctly."""
+    key = pricing.kes_sort_key(model, rate)
+    return {"price_asc": (key.asc(),), "price_desc": (key.desc(),), "newest": (model.created_at.desc(),),
+            **{k: (*cols, key.asc()) for k, cols in extra.items()}}
 
 
 def _get_public(db: Session, model, item_id: int, noun: str):
@@ -36,12 +44,10 @@ def _get_public(db: Session, model, item_id: int, noun: str):
                   .where(model.id == item_id, model.status == ProductStatus.active, Country.is_active.is_(True)))
     if p is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, f"{noun} not found or no longer listed")
-    return product_out(p)
+    return product_out(p, rate=pricing.current_rate(db))
 
 
 # ------------------------------------------------------------------ proxies
-PROXY_SORTS = {"price_asc": (ProxyProduct.price.asc(),), "price_desc": (ProxyProduct.price.desc(),),
-               "duration": (ProxyProduct.duration_days.asc(), ProxyProduct.price.asc()), "newest": (ProxyProduct.created_at.desc(),)}
 
 
 @proxies.get("/countries", response_model=list[CountryOut], summary="Countries with listed proxy products")
@@ -61,7 +67,9 @@ def list_proxies(
     db: Session = Depends(get_db),
 ):
     stmt = proxy_catalog.public_query(country, protocol.value if protocol else None, ip_type.value if ip_type else None, q, in_stock)
-    return _page(db, stmt, (*PROXY_SORTS[sort], ProxyProduct.id), page, page_size)
+    rate = pricing.current_rate(db)
+    sorts = _sorts(ProxyProduct, rate, {"duration": (ProxyProduct.duration_days.asc(),)})
+    return _page(db, stmt, (*sorts[sort], ProxyProduct.id), page, page_size, rate)
 
 
 @proxies.get("/{product_id}", response_model=ProxyProductOut)
@@ -70,8 +78,6 @@ def get_proxy(product_id: int, db: Session = Depends(get_db)):
 
 
 # ------------------------------------------------------------------ RDPs
-RDP_SORTS = {"price_asc": (RDPPlan.price.asc(),), "price_desc": (RDPPlan.price.desc(),),
-             "ram": (RDPPlan.ram_gb.desc(), RDPPlan.price.asc()), "newest": (RDPPlan.created_at.desc(),)}
 
 
 @rdps.get("/countries", response_model=list[CountryOut], summary="Countries with listed RDP plans")
@@ -91,7 +97,9 @@ def list_rdps(
     db: Session = Depends(get_db),
 ):
     stmt = rdp_catalog.public_query(country, os_family.value if os_family else None, min_ram, q, in_stock)
-    return _page(db, stmt, (*RDP_SORTS[sort], RDPPlan.id), page, page_size)
+    rate = pricing.current_rate(db)
+    sorts = _sorts(RDPPlan, rate, {"ram": (RDPPlan.ram_gb.desc(),)})
+    return _page(db, stmt, (*sorts[sort], RDPPlan.id), page, page_size, rate)
 
 
 @rdps.get("/{plan_id}", response_model=RDPPlanOut)

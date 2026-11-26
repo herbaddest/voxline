@@ -1,5 +1,45 @@
 export type Role = "user" | "admin";
 
+/** Catalogue prices are stored in USD or KES; customers are always charged in KES. */
+export type PriceCurrency = "USD" | "KES";
+
+export interface Quote {
+  service_type: ServiceType;
+  item_id: number;
+  list_price: number;
+  list_currency: PriceCurrency;
+  price_usd: number;
+  price_kes: number;
+  fee_amount: number;
+  fee_percent: number;
+  fee_fixed: number;
+  total: number;
+  currency: string;
+  fx_rate: number;
+  rate_updated_at: string | null;
+}
+
+export interface Pricing {
+  base: "USD";
+  quote: string;
+  usd_kes_rate: number;
+  fee_percent: number;
+  fee_fixed: number;
+  updated_at: string | null;
+  source: "admin" | "config";
+}
+
+export interface PricingRate {
+  id: number;
+  usd_kes_rate: number;
+  fee_percent: number;
+  fee_fixed: number;
+  note: string | null;
+  source: string;
+  created_by_email: string | null;
+  created_at: string;
+}
+
 export interface User {
   id: number;
   email: string;
@@ -39,7 +79,9 @@ export interface PhoneNumber {
   sms_capable: boolean;
   voice_capable: boolean;
   price: number;
-  currency: string;
+  currency: PriceCurrency;
+  price_usd: number;
+  price_kes: number;
   billing_period_days: number | null;
   status: NumberStatus;
   connection_status: ConnectionStatus;
@@ -75,6 +117,9 @@ export interface MyNumber {
   billing_period_days: number | null;
   order_reference: string | null;
   order_status: OrderStatus | null;
+  paid_usd: number | null;
+  paid_amount: number | null;
+  paid_currency: string | null;
 }
 
 export type OrderStatus =
@@ -104,8 +149,14 @@ export interface Order {
   service_id: number | null;
   country: string;
   country_iso: string | null;
-  amount: number;
+  amount: number;            // total charged (KES)
   currency: string;
+  list_price: number;
+  list_currency: PriceCurrency;
+  price_usd: number;
+  price_kes: number;
+  fee_amount: number;
+  fx_rate: number;
   billing_period_days: number | null;
   status: OrderStatus;
   payment_status: PaymentStatus;
@@ -143,7 +194,9 @@ interface ProductBase {
   country: Country;
   duration_days: number;
   price: number;
-  currency: string;
+  currency: PriceCurrency;
+  price_usd: number;
+  price_kes: number;
   in_stock: boolean;
   stock_label: string;
   description: string | null;
@@ -188,6 +241,9 @@ export interface AdminRDPPlan extends RDPPlan, AdminProductFields {
 interface MyServiceBase {
   id: number;
   order_reference: string | null;
+  paid_usd: number | null;
+  paid_amount: number | null;
+  paid_currency: string | null;
   country_name: string;
   country_iso: string;
   bandwidth_gb: number | null;
@@ -241,6 +297,7 @@ export interface RDPCredentials {
 export interface Wallet {
   balance: number;
   currency: string;
+  balance_usd: number;
   updated_at: string;
 }
 
@@ -264,6 +321,9 @@ export interface Transaction {
   purpose: string;
   amount: number;
   currency: string;
+  amount_usd: number | null;
+  fx_rate: number | null;
+  order_reference: string | null;
   status: TransactionStatus;
   gateway_response: string | null;
   channel: string | null;
@@ -276,6 +336,12 @@ export interface AdminTransaction extends Transaction {
   user_id: number;
   user_email: string | null;
   processed_at: string | null;
+}
+
+export interface DepositInit {
+  reference: string;
+  authorization_url: string;
+  access_code: string | null;
 }
 
 export interface PaymentConfig {

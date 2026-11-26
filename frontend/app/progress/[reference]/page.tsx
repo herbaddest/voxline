@@ -6,10 +6,11 @@ import { RequireAuth } from "@/components/require-auth";
 import { OrderStatusBadge, PaymentStatusBadge, ProgressSteps, ServiceTypeBadge, Timeline } from "@/components/status";
 import { Button, ButtonLink, Container, Dl, ErrorText, IsoTag, Loading, Notice, Panel, PanelHeader } from "@/components/ui";
 import { api, ApiError } from "@/lib/api";
-import { dateTime, money } from "@/lib/format";
+import { dateTime, kes, rateLabel, usd } from "@/lib/format";
+import { Price } from "@/components/price";
 import { useApi } from "@/lib/use-api";
 import { SERVICE_NOUN, labelClass, serviceHref } from "@/lib/services";
-import type { Order, Wallet } from "@/lib/types";
+import type { DepositInit, Order, PaymentConfig, Wallet } from "@/lib/types";
 
 function Countdown({ until }: { until: string }) {
   const [now, setNow] = useState(Date.now());
@@ -24,8 +25,27 @@ function Countdown({ until }: { until: string }) {
 function OrderDetail({ reference }: { reference: string }) {
   const { data: o, error, loading, setData } = useApi<Order>(`/api/progress/${reference}`);
   const wallet = useApi<Wallet>("/api/wallet");
-  const [busy, setBusy] = useState<"" | "pay" | "cancel">("");
+  const payments = useApi<PaymentConfig>("/api/payments/config");
+  const [busy, setBusy] = useState<"" | "pay" | "cancel" | "paystack">("");
   const [actionError, setActionError] = useState("");
+
+  useEffect(() => {
+    // Set by checkout when the order was created but a payment step failed.
+    const msg = new URLSearchParams(window.location.search).get("payment_error");
+    if (msg) setActionError(msg);
+  }, []);
+
+  async function payWithPaystack() {
+    setBusy("paystack");
+    setActionError("");
+    try {
+      const init = await api<DepositInit>(`/api/orders/${reference}/paystack`, { method: "POST" });
+      window.location.href = init.authorization_url; // the backend marks the order paid only after verifying with Paystack
+    } catch (e) {
+      setActionError(e instanceof ApiError ? e.message : "Could not start the Paystack payment");
+      setBusy("");
+    }
+  }
 
   async function act(kind: "pay" | "cancel") {
     if (kind === "cancel" && !confirm("Cancel this order and release the reservation?")) return;
@@ -106,7 +126,10 @@ function OrderDetail({ reference }: { reference: string }) {
               items={[
                 ["Country", o.country],
                 ["Reference", <span key="r" className="font-mono text-[13px]">{o.reference}</span>],
-                ["Amount", <span key="a" className="tabular">{money(o.amount, o.currency)}</span>],
+                ["Price", <Price key="p" usd={o.price_usd} kes={o.price_kes} size="sm" align="right" />],
+                ["Fees", <span key="f" className="tabular">{o.fee_amount ? kes(o.fee_amount) : "None"}</span>],
+                ["Amount charged", <span key="a" className="font-medium tabular">{kes(o.amount)}</span>],
+                ["Exchange rate", <span key="x" className="text-[13px] text-muted tabular">{rateLabel(o.fx_rate)}</span>],
                 ["Payment", <PaymentStatusBadge key="p" status={o.payment_status} />],
                 ["Ordered", dateTime(o.created_at)],
                 ["Paid", dateTime(o.paid_at)],
@@ -118,15 +141,26 @@ function OrderDetail({ reference }: { reference: string }) {
           {o.status === "pending" && (
             <Panel>
               <p className="text-[13px] text-muted">Wallet balance</p>
-              <p className="mt-0.5 font-semibold tabular">{wallet.data ? money(wallet.data.balance, wallet.data.currency) : "—"}</p>
+              <p className="mt-0.5 font-semibold tabular">{wallet.data ? kes(wallet.data.balance) : "—"}</p>
+              <p className="mt-3 text-[13px] text-muted">
+                Amount due <span className="font-medium text-ink tabular">{kes(o.amount)}</span>
+                <span className="block text-xs">≈ {usd(o.price_usd)} (reference). You are charged in KES.</span>
+              </p>
               <div className="mt-4 space-y-2">
                 {insufficient ? (
-                  <ButtonLink href={`/wallet?amount=${Math.ceil((o.amount - (wallet.data?.balance || 0)) / 100)}&return=/progress/${o.reference}`} className="w-full">
-                    Add funds
-                  </ButtonLink>
+                  !payments.data?.configured && (
+                    <ButtonLink href={`/wallet?amount=${Math.ceil((o.amount - (wallet.data?.balance || 0)) / 100)}&return=/progress/${o.reference}`} className="w-full">
+                      Add funds
+                    </ButtonLink>
+                  )
                 ) : (
-                  <Button className="w-full" loading={busy === "pay"} onClick={() => act("pay")}>
-                    Pay {money(o.amount, o.currency)}
+                  <Button className="w-full" loading={busy === "pay"} disabled={!!busy} onClick={() => act("pay")}>
+                    Pay {kes(o.amount)} from wallet
+                  </Button>
+                )}
+                {payments.data?.configured && (
+                  <Button variant={insufficient ? "primary" : "secondary"} className="w-full" loading={busy === "paystack"} disabled={!!busy} onClick={payWithPaystack}>
+                    Pay {kes(o.amount)} with Paystack
                   </Button>
                 )}
                 <Button variant="danger" className="w-full" loading={busy === "cancel"} onClick={() => act("cancel")}>

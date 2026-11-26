@@ -10,6 +10,7 @@ import { api, ApiError } from "@/lib/api";
 import { AUTH_LABEL, IP_TYPE_LABEL, PROTOCOL_LABEL, ROTATION_LABEL, date, dateTime, duration, gb } from "@/lib/format";
 import { useApi } from "@/lib/use-api";
 import type { MyProxy, ProxyCredentials } from "@/lib/types";
+import { Price } from "@/components/price";
 
 function AllowedIPs({ proxy, onSaved }: { proxy: MyProxy; onSaved: (p: MyProxy) => void }) {
   const [value, setValue] = useState((proxy.allowed_ips || []).join("\n"));
@@ -104,6 +105,7 @@ function ProxyDetail({ id }: { id: string }) {
               ["Rotation", ROTATION_LABEL[p.rotation]],
               ["Authentication", AUTH_LABEL[p.auth_method]],
               ["Bandwidth", gb(p.bandwidth_gb)],
+              ["Paid", p.paid_usd !== null && p.paid_amount !== null ? <Price key="paid" usd={p.paid_usd} kes={p.paid_amount} size="sm" align="right" /> : "—"],
               ["Period", duration(p.duration_days)],
               ["Activated", dateTime(p.activated_at)],
               ["Expires", date(p.expires_at)],

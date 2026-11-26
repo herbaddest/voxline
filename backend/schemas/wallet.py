@@ -10,6 +10,7 @@ from schemas.common import ORMModel
 class WalletOut(ORMModel):
     balance: int
     currency: str
+    balance_usd: int = 0   # reference equivalent at the current rate
     updated_at: datetime
 
 
@@ -31,6 +32,9 @@ class TransactionOut(ORMModel):
     purpose: TransactionPurpose
     amount: int
     currency: str
+    amount_usd: int | None = None
+    fx_rate: float | None = None
+    order_reference: str | None = None
     status: TransactionStatus
     gateway_response: str | None
     channel: str | None

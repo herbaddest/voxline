@@ -5,7 +5,10 @@ Lifecycle
        │                    │                   │            │
        └──────────────▶ cancelled / failed ◀────┴────────────┘
 
-* `pending → payment_confirmed` happens ONLY through a successful wallet debit.
+* `pending → payment_confirmed` happens ONLY through a successful wallet debit. A direct Paystack
+  payment is first verified server-to-server, credited to the wallet, then debited here.
+* Prices are converted once, at order time, by services/pricing.py and frozen on the order
+  (list price + currency, USD, KES, fee, rate).
 * Cancelling/failing a paid order before it becomes active refunds the wallet automatically.
 * Unpaid orders release their item after ORDER_RESERVATION_MINUTES.
 * Category-specific work (reserving a number, decrementing proxy stock, delivering RDP
@@ -23,7 +26,7 @@ from core.time import utcnow
 from models.order import Order, OrderEvent, OrderStatus, PaymentStatus, ServiceType
 from models.user import User
 from models.wallet import WalletEntryKind
-from services import wallet_service
+from services import pricing, wallet_service
 from services.notification_service import notify
 from services.orders.registry import all_handlers, get_handler
 
@@ -91,11 +94,15 @@ def create_order(db: Session, user: User, service_type: ServiceType, item_id: in
     handler = get_handler(service_type)
     reserved_until = utcnow() + timedelta(minutes=settings.ORDER_RESERVATION_MINUTES)
     item = handler.reserve(db, user, item_id, reserved_until)
+    rate = pricing.current_rate(db)
+    q = pricing.quote(item.amount, item.currency, rate)
 
     order = Order(
         reference=_new_reference(db), user_id=user.id, service_type=service_type, item_label=item.label,
         item_detail=item.detail, country_snapshot=item.country_name, country_iso=item.country_iso,
-        amount=item.amount, currency=item.currency, billing_period_days=item.period_days,
+        amount=q.total, currency=pricing.SETTLEMENT, list_price=q.list_price, list_currency=q.list_currency,
+        price_usd=q.price_usd, price_kes=q.price_kes, fee_amount=q.fee_amount, fx_rate=rate.usd_kes,
+        pricing_rate_id=rate.id, billing_period_days=item.period_days,
         status=OrderStatus.pending, payment_status=PaymentStatus.unpaid, reserved_until=reserved_until,
         status_note="Awaiting payment", **item.order_fields,
     )
@@ -107,20 +114,45 @@ def create_order(db: Session, user: User, service_type: ServiceType, item_id: in
     return order
 
 
-def pay_order_from_wallet(db: Session, user: User, reference: str) -> Order:
-    order = get_user_order(db, user, reference, lock=True)
+class ReservationExpired(HTTPException):
+    def __init__(self):
+        super().__init__(status.HTTP_409_CONFLICT, "The reservation expired. Please place the order again.")
+
+
+def ensure_payable(db: Session, order: Order) -> None:
     if order.status != OrderStatus.pending or order.payment_status != PaymentStatus.unpaid:
         raise HTTPException(status.HTTP_409_CONFLICT, "This order is not awaiting payment")
     if order.reserved_until and order.reserved_until < utcnow():
         _expire(db, order)
-        db.commit()
-        raise HTTPException(status.HTTP_409_CONFLICT, "The reservation expired. Please place the order again.")
+        raise ReservationExpired()
 
-    wallet = wallet_service.lock_wallet(db, user.id)
+
+def pay_order_from_wallet(db: Session, user: User, reference: str) -> Order:
+    order = get_user_order(db, user, reference, lock=True)
+    try:
+        ensure_payable(db, order)
+    except ReservationExpired:
+        db.commit()
+        raise
+    return _settle_from_wallet(db, order, user.id, "Paid from wallet balance.")
+
+
+def pay_order_after_gateway(db: Session, order_id: int, gateway_reference: str) -> Order:
+    """Called only after Paystack has been verified server-side and the wallet credited."""
+    order = db.scalar(select(Order).where(Order.id == order_id).with_for_update())
+    if order is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Order not found")
+    ensure_payable(db, order)
+    order.payment_method = "paystack"
+    return _settle_from_wallet(db, order, None, f"Paid with Paystack (verified, ref {gateway_reference}).")
+
+
+def _settle_from_wallet(db: Session, order: Order, actor_id: int | None, note: str) -> Order:
+    wallet = wallet_service.lock_wallet(db, order.user_id)
     wallet_service.ensure_currency(wallet, order.currency)
     try:
         wallet_service.debit(db, wallet, order.amount, WalletEntryKind.order_payment, f"PAY-{order.reference}",
-                             f"Payment for {order.item_label} (order {order.reference})", order_id=order.id, actor_id=user.id)
+                             f"Payment for {order.item_label} (order {order.reference})", order_id=order.id, actor_id=actor_id)
     except wallet_service.InsufficientFunds:
         raise HTTPException(status.HTTP_402_PAYMENT_REQUIRED, "Insufficient wallet balance. Add funds and try again.")
 
@@ -128,7 +160,7 @@ def pay_order_from_wallet(db: Session, user: User, reference: str) -> Order:
     order.payment_status = PaymentStatus.paid
     order.paid_at = utcnow()
     order.reserved_until = None
-    _event(db, order, OrderStatus.payment_confirmed, "Paid from wallet balance.", user.id)
+    _event(db, order, OrderStatus.payment_confirmed, note, actor_id)
     _notify_status(db, order)
     return order
 

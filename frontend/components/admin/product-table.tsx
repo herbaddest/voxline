@@ -1,15 +1,16 @@
 "use client";
 
+import { ListedPrice } from "@/components/price";
 import { useState, type ReactNode } from "react";
 import { Modal } from "@/components/modal";
 import { ProductStatusBadge } from "@/components/status";
 import { Badge, Button, Container, EmptyState, ErrorText, Input, IsoTag, Loading, PageHeader, Pagination, Panel, Select, Table, Td, Th } from "@/components/ui";
 import { api, ApiError, qs } from "@/lib/api";
-import { PRODUCT_STATUS_LABEL, duration, money } from "@/lib/format";
+import { PRODUCT_STATUS_LABEL, duration } from "@/lib/format";
 import { useApi } from "@/lib/use-api";
-import type { Country, Page, ProductStatus } from "@/lib/types";
+import type { Country, Page, ProductStatus, PriceCurrency } from "@/lib/types";
 
-type Row = { id: number; name: string; country: Country; price: number; currency: string; duration_days: number; stock: number | null; status: ProductStatus; is_seeded: boolean; provider: string };
+type Row = { id: number; name: string; country: Country; price: number; currency: string; price_usd: number; price_kes: number; duration_days: number; stock: number | null; status: ProductStatus; is_seeded: boolean; provider: string };
 
 /** Shared admin table for stock-tracked products (proxy products, RDP plans). */
 export function ProductAdmin<T extends Row>({
@@ -77,7 +78,7 @@ export function ProductAdmin<T extends Row>({
                     <Td className="font-medium">{row.name}</Td>
                     <Td><span className="flex items-center gap-2 whitespace-nowrap"><IsoTag iso={row.country.iso_code} />{row.country.name}</span></Td>
                     <Td className="text-[13px]">{renderSpecs(row)}</Td>
-                    <Td className="text-right tabular whitespace-nowrap">{money(row.price, row.currency)}<span className="block text-xs text-muted">{duration(row.duration_days)}</span></Td>
+                    <Td className="whitespace-nowrap"><ListedPrice p={row} /><span className="block text-right text-[11px] text-muted">{duration(row.duration_days)}</span></Td>
                     <Td className={`text-right tabular ${row.stock === 0 ? "text-bad" : ""}`}>{row.stock ?? "∞"}</Td>
                     <Td><ProductStatusBadge status={row.status} /></Td>
                     <Td>{row.is_seeded ? <Badge tone="warn">Seeded</Badge> : <span className="text-[13px] text-muted">{row.provider}</span>}</Td>
@@ -111,6 +112,7 @@ export function commercialFields(initial?: Row & { description?: string | null; 
     name: initial?.name || "",
     country_id: initial ? String(initial.country.id) : "",
     price: initial ? String(initial.price / 100) : "",
+    currency: (initial?.currency || "USD") as PriceCurrency,
     duration_days: initial ? String(initial.duration_days) : "30",
     stock: initial?.stock === null || initial?.stock === undefined ? "" : String(initial.stock),
     status: (initial?.status || "active") as ProductStatus,
@@ -122,7 +124,7 @@ export function commercialFields(initial?: Row & { description?: string | null; 
 
 export function commercialBody(f: ReturnType<typeof commercialFields>) {
   return {
-    name: f.name, country_id: Number(f.country_id), price: Math.round(Number(f.price) * 100), duration_days: Number(f.duration_days),
+    name: f.name, country_id: Number(f.country_id), price: Math.round(Number(f.price) * 100), currency: f.currency, duration_days: Number(f.duration_days),
     stock: f.stock === "" ? null : Number(f.stock), status: f.status, description: f.description || null, notes: f.notes || null,
     provider: f.provider || "manual",
   };

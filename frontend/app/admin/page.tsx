@@ -8,6 +8,7 @@ import { api } from "@/lib/api";
 import { money, relative } from "@/lib/format";
 import { useApi } from "@/lib/use-api";
 import type { AdminOrder, AdminStats, Page } from "@/lib/types";
+import { Price } from "@/components/price";
 
 export default function AdminOverview() {
   const stats = useApi<AdminStats>("/api/admin/stats");
@@ -88,7 +89,7 @@ export default function AdminOverview() {
                   <Td className="text-[13px]"><span className="flex items-center gap-2"><ServiceTypeBadge type={o.service_type} /><span className={o.service_type === "number" ? "font-mono" : ""}>{o.item_label}</span></span></Td>
                   <Td><OrderStatusBadge status={o.status} /></Td>
                   <Td className="text-[13px] text-muted">{relative(o.status_updated_at)}</Td>
-                  <Td className="text-right tabular">{money(o.amount, o.currency)}</Td>
+                  <Td className="whitespace-nowrap"><Price usd={o.price_usd} kes={o.amount} size="sm" align="right" /></Td>
                 </tr>
               ))}
               {open.data.items.length === 0 && <tr><Td className="text-muted">No orders yet.</Td></tr>}

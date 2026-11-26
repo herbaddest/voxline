@@ -6,10 +6,11 @@ import { Modal } from "@/components/modal";
 import { OrderStatusBadge, PaymentStatusBadge, ServiceStatusBadge, ServiceTypeBadge, Timeline } from "@/components/status";
 import { Badge, Button, Container, Dl, EmptyState, ErrorText, Field, Input, Loading, Notice, PageHeader, Pagination, Panel, Select, Table, Td, Textarea, Th, cx } from "@/components/ui";
 import { api, ApiError, qs } from "@/lib/api";
-import { ORDER_STATUS_LABEL, dateTime, money, relative } from "@/lib/format";
+import { ORDER_STATUS_LABEL, dateTime, relative, kes, rateLabel, usd } from "@/lib/format";
 import { labelClass } from "@/lib/services";
 import { useApi } from "@/lib/use-api";
 import type { AdminOrder, OrderStatus, Page } from "@/lib/types";
+import { Price } from "@/components/price";
 
 const ACTIVATE_NOTE: Record<AdminOrder["service_type"], string> = {
   number: "The number will be assigned to the customer and its billing period starts now. It stays “not connected” until a telecom provider activates it.",
@@ -150,7 +151,13 @@ function ManageOrder({ initial, onChanged }: { initial: AdminOrder; onChanged: (
         ["Item", <span key="n" className="flex items-center justify-end gap-2"><ServiceTypeBadge type={order.service_type} /><span className={labelClass(order.service_type)}>{order.item_label}</span></span>],
         ...(order.item_detail ? [["Details", order.item_detail] as [string, React.ReactNode]] : []),
         ["Country", order.country],
-        ["Amount", money(order.amount, order.currency)],
+        ["List price", `${order.list_currency} ${(order.list_price / 100).toLocaleString("en-US", { minimumFractionDigits: 2 })}`],
+        ["USD reference", usd(order.price_usd)],
+        ["KES price", kes(order.price_kes)],
+        ["Fees", order.fee_amount ? kes(order.fee_amount) : "None"],
+        ["Charged", <span key="c" className="font-medium">{kes(order.amount)}</span>],
+        ["Rate used", rateLabel(order.fx_rate)],
+        ["Paid via", order.payment_status === "unpaid" ? "—" : order.payment_method === "paystack" ? "Paystack" : "Wallet"],
         ["Payment", <PaymentStatusBadge key="p" status={order.payment_status} />],
         ["Order status", <OrderStatusBadge key="s" status={order.status} />],
         ...(order.service_status ? [["Service", <ServiceStatusBadge key="ss" status={order.service_status} />] as [string, React.ReactNode]] : []),
@@ -172,7 +179,7 @@ function ManageOrder({ initial, onChanged }: { initial: AdminOrder; onChanged: (
           <Field label="Note to customer (optional)"><Textarea maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} /></Field>
           {status === "active" && <Notice tone="info">{ACTIVATE_NOTE[order.service_type]}</Notice>}
           {status === "active" && isService && !order.delivery_set && <Notice tone="warn">Add the access details above first.</Notice>}
-          {refund && <Notice tone="warn">The customer will be refunded {money(order.amount, order.currency)} to their wallet automatically.</Notice>}
+          {refund && <Notice tone="warn">The customer will be refunded {kes(order.amount)} to their wallet automatically.</Notice>}
           {terminate && <Notice tone="warn">The active service will be terminated. No automatic refund is made after delivery.</Notice>}
           {order.status === "pending" && <p className="text-xs text-muted">Payment can only be confirmed by the customer’s wallet debit. It cannot be set manually.</p>}
           <ErrorText>{error}</ErrorText>
@@ -236,7 +243,7 @@ function OrdersView() {
                     <Td><PaymentStatusBadge status={o.payment_status} /></Td>
                     <Td className="text-[13px] whitespace-nowrap text-muted">{dateTime(o.created_at)}</Td>
                     <Td className="text-[13px] whitespace-nowrap text-muted">{relative(o.status_updated_at)}</Td>
-                    <Td className="text-right tabular whitespace-nowrap">{money(o.amount, o.currency)}</Td>
+                    <Td className="whitespace-nowrap"><Price usd={o.price_usd} kes={o.amount} size="sm" align="right" /></Td>
                     <Td className="text-right"><Button size="sm" variant="secondary" onClick={() => setSelected(o)}>Manage</Button></Td>
                   </tr>
                 ))}

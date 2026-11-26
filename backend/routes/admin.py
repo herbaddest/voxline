@@ -23,6 +23,7 @@ from schemas.orders import AdminOrderOut, OrderStatusUpdate
 from schemas.wallet import AdminTransactionOut, WalletAdjustment, WalletOut
 from services import wallet_service
 from services.numbers import inventory as inventory_service
+from services import pricing
 from services.orders import service as order_service
 from services.proxies.provider import get_proxy_provider
 from services.rdps.provider import get_rdp_provider
@@ -114,8 +115,8 @@ def delete_country(country_id: int, db: Session = Depends(get_db)):
 
 
 # ------------------------------------------------------------------ numbers
-def _number_out(n: PhoneNumber) -> AdminNumberOut:
-    out = AdminNumberOut.model_validate(n)
+def _number_out(n: PhoneNumber, rate: pricing.Rate) -> AdminNumberOut:
+    out = pricing.apply_prices(AdminNumberOut.model_validate(n), n, rate)
     out.owner_email = n.owner.email if n.owner else None
     return out
 
@@ -150,7 +151,8 @@ def admin_numbers(
     if seeded is not None:
         stmt = stmt.where(PhoneNumber.is_seeded.is_(seeded))
     items, total = _page(db, stmt, page, page_size, (PhoneNumber.created_at.desc(), PhoneNumber.id.desc()))
-    return Page(items=[_number_out(n) for n in items], total=total, page=page, page_size=page_size)
+    rate = pricing.current_rate(db)
+    return Page(items=[_number_out(n, rate) for n in items], total=total, page=page, page_size=page_size)
 
 
 @router.post("/numbers", response_model=AdminNumberOut, status_code=status.HTTP_201_CREATED)
@@ -162,19 +164,19 @@ def create_number(data: NumberCreate, db: Session = Depends(get_db)):
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, f"Number must start with {country.dial_code} for {country.name}")
     if data.status not in (NumberStatus.available, NumberStatus.inactive):
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "New numbers can only be 'available' or 'inactive'")
-    n = PhoneNumber(**data.model_dump(), currency=settings.CURRENCY, connection_status=ConnectionStatus.not_connected)
+    n = PhoneNumber(**data.model_dump(), connection_status=ConnectionStatus.not_connected)
     db.add(n)
     try:
         db.commit()
     except IntegrityError:
         db.rollback()
         raise HTTPException(status.HTTP_409_CONFLICT, "This number already exists in inventory")
-    return _number_out(_get_number(db, n.id))
+    return _number_out(_get_number(db, n.id), pricing.current_rate(db))
 
 
 @router.get("/numbers/{number_id}", response_model=AdminNumberOut)
 def admin_get_number(number_id: int, db: Session = Depends(get_db)):
-    return _number_out(_get_number(db, number_id))
+    return _number_out(_get_number(db, number_id), pricing.current_rate(db))
 
 
 @router.patch("/numbers/{number_id}", response_model=AdminNumberOut)
@@ -199,7 +201,7 @@ def update_number(number_id: int, data: NumberUpdate, db: Session = Depends(get_
     for k, v in changes.items():
         setattr(n, k, v)
     db.commit()
-    return _number_out(_get_number(db, number_id))
+    return _number_out(_get_number(db, number_id), pricing.current_rate(db))
 
 
 @router.delete("/numbers/{number_id}", response_model=Message)

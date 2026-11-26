@@ -5,9 +5,11 @@ import { Modal } from "@/components/modal";
 import { ConnectionBadge, NumberStatusBadge } from "@/components/status";
 import { Badge, Button, Checkbox, Container, EmptyState, ErrorText, Field, Input, IsoTag, Loading, PageHeader, Pagination, Panel, Select, Table, Td, Textarea, Th } from "@/components/ui";
 import { api, ApiError, qs } from "@/lib/api";
-import { CONNECTION_LABEL, NUMBER_TYPE_LABEL, money } from "@/lib/format";
+import { CONNECTION_LABEL, NUMBER_TYPE_LABEL } from "@/lib/format";
 import { useApi } from "@/lib/use-api";
-import type { AdminNumber, ConnectionStatus, Country, NumberStatus, NumberType, Page } from "@/lib/types";
+import type { AdminNumber, ConnectionStatus, Country, NumberStatus, NumberType, Page, PriceCurrency } from "@/lib/types";
+import { PriceInput } from "@/components/admin/price-input";
+import { ListedPrice } from "@/components/price";
 
 type FormState = {
   number: string;
@@ -16,6 +18,7 @@ type FormState = {
   sms_capable: boolean;
   voice_capable: boolean;
   price: string; // major units in the form
+  currency: PriceCurrency;
   billing_period_days: string;
   status: NumberStatus;
   connection_status: ConnectionStatus;
@@ -25,7 +28,7 @@ type FormState = {
 };
 
 const empty: FormState = {
-  number: "", country_id: "", number_type: "mobile", sms_capable: true, voice_capable: false, price: "", billing_period_days: "30",
+  number: "", country_id: "", number_type: "mobile", sms_capable: true, voice_capable: false, price: "", currency: "KES", billing_period_days: "30",
   status: "available", connection_status: "not_connected", provider: "manual", provider_number_id: "", notes: "",
 };
 
@@ -34,7 +37,7 @@ function NumberForm({ countries, initial, onDone }: { countries: Country[]; init
     initial
       ? {
           number: initial.number, country_id: String(initial.country.id), number_type: initial.number_type, sms_capable: initial.sms_capable,
-          voice_capable: initial.voice_capable, price: String(initial.price / 100), billing_period_days: initial.billing_period_days ? String(initial.billing_period_days) : "",
+          voice_capable: initial.voice_capable, price: String(initial.price / 100), currency: initial.currency, billing_period_days: initial.billing_period_days ? String(initial.billing_period_days) : "",
           status: initial.status, connection_status: initial.connection_status, provider: initial.provider, provider_number_id: initial.provider_number_id || "", notes: initial.notes || "",
         }
       : { ...empty, country_id: countries[0] ? String(countries[0].id) : "" },
@@ -51,7 +54,7 @@ function NumberForm({ countries, initial, onDone }: { countries: Country[]; init
     setError("");
     const body: Record<string, unknown> = {
       country_id: Number(f.country_id), number_type: f.number_type, sms_capable: f.sms_capable, voice_capable: f.voice_capable,
-      price: Math.round(Number(f.price) * 100), billing_period_days: f.billing_period_days ? Number(f.billing_period_days) : null,
+      price: Math.round(Number(f.price) * 100), currency: f.currency, billing_period_days: f.billing_period_days ? Number(f.billing_period_days) : null,
       provider: f.provider || "manual", provider_number_id: f.provider_number_id || null, notes: f.notes || null,
     };
     if (!held) body.status = f.status;
@@ -77,8 +80,8 @@ function NumberForm({ countries, initial, onDone }: { countries: Country[]; init
             {countries.map((c) => <option key={c.id} value={c.id}>{c.name} ({c.dial_code}){c.is_active ? "" : " — inactive"}</option>)}
           </Select>
         </Field>
-        <Field label="Price (major units)">
-          <Input required type="number" min="0.01" step="0.01" value={f.price} onChange={(e) => set("price", e.target.value)} />
+        <Field label="Price" hint="KES is charged at the current rate">
+          <PriceInput amount={f.price} currency={f.currency} onAmount={(v) => set("price", v)} onCurrency={(v) => set("currency", v)} />
         </Field>
         <Field label="Billing period (days)" hint="Leave empty for no expiry.">
           <Input type="number" min="1" max="3650" value={f.billing_period_days} onChange={(e) => set("billing_period_days", e.target.value)} />
@@ -167,7 +170,7 @@ export default function AdminNumbersPage() {
                     <Td className="font-mono text-[13px] whitespace-nowrap">{n.number}</Td>
                     <Td><span className="flex items-center gap-2 whitespace-nowrap"><IsoTag iso={n.country.iso_code} />{n.country.name}</span></Td>
                     <Td className="text-[13px]">{NUMBER_TYPE_LABEL[n.number_type]}<span className="block text-xs text-muted">{[n.sms_capable && "SMS", n.voice_capable && "Voice"].filter(Boolean).join(" · ")}</span></Td>
-                    <Td className="text-right tabular whitespace-nowrap">{money(n.price, n.currency)}</Td>
+                    <Td className="whitespace-nowrap"><ListedPrice p={n} /></Td>
                     <Td><div className="flex flex-col items-start gap-1"><NumberStatusBadge status={n.status} />{n.status === "assigned" && <ConnectionBadge status={n.connection_status} />}</div></Td>
                     <Td className="text-[13px] text-muted">{n.owner_email || "—"}</Td>
                     <Td>{n.is_seeded ? <Badge tone="warn">Seeded</Badge> : <span className="text-[13px] text-muted">{n.provider}</span>}</Td>

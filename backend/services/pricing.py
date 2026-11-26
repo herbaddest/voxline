@@ -1,0 +1,117 @@
+"""Centralised currency conversion and checkout pricing.
+
+Every price shown or charged anywhere in Voxline goes through this module:
+
+* Catalogue items keep their original price and pricing currency (USD or KES).
+* The active USD→KES rate and checkout fee live in `pricing_rates` (newest row wins) and are
+  changed by administrators, never hard-coded in the frontend.
+* Customers are charged in KES (wallet + Paystack). USD is a reference equivalent.
+* Orders and payments store the rate they used, so historical prices never move.
+
+All amounts are integers in minor units (cents). Rounding is half-up to the nearest cent.
+"""
+from dataclasses import dataclass
+from datetime import datetime
+from decimal import ROUND_HALF_UP, Decimal
+
+from fastapi import HTTPException, status
+from sqlalchemy import case, select
+from sqlalchemy.orm import Session
+
+from core.config import settings
+from models.pricing import PricingRate
+
+USD = "USD"
+SETTLEMENT = settings.CURRENCY.upper()   # "KES"
+SUPPORTED = (USD, SETTLEMENT)
+
+
+@dataclass(frozen=True)
+class Rate:
+    usd_kes: Decimal
+    fee_percent: Decimal
+    fee_fixed: int
+    id: int | None
+    updated_at: datetime | None
+
+
+@dataclass(frozen=True)
+class Quote:
+    list_price: int
+    list_currency: str
+    price_usd: int
+    price_kes: int
+    fee_amount: int
+    total: int          # charged, in SETTLEMENT currency
+    rate: Rate
+
+
+def _round(value: Decimal) -> int:
+    return int(value.quantize(Decimal("1"), rounding=ROUND_HALF_UP))
+
+
+def current_rate(db: Session) -> Rate:
+    row = db.scalar(select(PricingRate).order_by(PricingRate.created_at.desc(), PricingRate.id.desc()).limit(1))
+    if row is None:
+        return Rate(Decimal(settings.USD_KES_RATE), Decimal("0"), 0, None, None)
+    return Rate(Decimal(row.usd_kes_rate), Decimal(row.fee_percent), row.fee_fixed, row.id, row.created_at)
+
+
+def check_currency(currency: str) -> str:
+    c = (currency or "").upper()
+    if c not in SUPPORTED:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, f"Prices must be in {' or '.join(SUPPORTED)}")
+    return c
+
+
+def to_kes(amount: int, currency: str, rate: Rate | Decimal) -> int:
+    r = rate.usd_kes if isinstance(rate, Rate) else rate
+    if currency.upper() == SETTLEMENT:
+        return amount
+    if currency.upper() == USD:
+        return _round(Decimal(amount) * r)
+    raise ValueError(f"Unsupported currency {currency}")
+
+
+def to_usd(amount: int, currency: str, rate: Rate | Decimal) -> int:
+    r = rate.usd_kes if isinstance(rate, Rate) else rate
+    if currency.upper() == USD:
+        return amount
+    if currency.upper() == SETTLEMENT:
+        return _round(Decimal(amount) / r)
+    raise ValueError(f"Unsupported currency {currency}")
+
+
+def dual(amount: int, currency: str, rate: Rate) -> tuple[int, int]:
+    """(usd_cents, kes_cents) for a catalogue price."""
+    return to_usd(amount, currency, rate), to_kes(amount, currency, rate)
+
+
+def fee_for(kes_amount: int, rate: Rate) -> int:
+    return _round(Decimal(kes_amount) * rate.fee_percent / Decimal(100)) + rate.fee_fixed
+
+
+def quote(amount: int, currency: str, rate: Rate) -> Quote:
+    usd, kes = dual(amount, currency, rate)
+    fee = fee_for(kes, rate)
+    return Quote(amount, currency.upper(), usd, kes, fee, kes + fee, rate)
+
+
+def kes_sort_key(model, rate: Rate):
+    """SQL expression for sorting mixed-currency prices by their KES value."""
+    return case((model.currency == USD, model.price * float(rate.usd_kes)), else_=model.price)
+
+
+def apply_prices(out, obj, rate: Rate):
+    """Fill `price_usd` / `price_kes` on a response schema from an ORM row with price + currency."""
+    out.price_usd, out.price_kes = dual(obj.price, obj.currency, rate)
+    return out
+
+
+def set_rate(db: Session, usd_kes: Decimal, fee_percent: Decimal, fee_fixed: int, note: str | None, actor_id: int | None,
+             source: str = "admin") -> PricingRate:
+    row = PricingRate(usd_kes_rate=usd_kes, fee_percent=fee_percent, fee_fixed=fee_fixed, note=note,
+                      source=source, created_by_id=actor_id)
+    db.add(row)
+    db.flush()
+    return row

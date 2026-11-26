@@ -1,5 +1,7 @@
 from datetime import datetime
 
+from typing import Literal
+
 from pydantic import BaseModel, Field, field_validator
 
 from models.number import ConnectionStatus, NumberStatus, NumberType
@@ -46,6 +48,8 @@ class PublicNumberOut(ORMModel):
     voice_capable: bool
     price: int
     currency: str
+    price_usd: int = 0   # derived by services/pricing.py
+    price_kes: int = 0
     billing_period_days: int | None
     status: NumberStatus
     connection_status: ConnectionStatus
@@ -67,6 +71,9 @@ class MyNumberOut(ORMModel):
     billing_period_days: int | None
     order_reference: str | None = None
     order_status: str | None = None
+    paid_usd: int | None = None      # from the order's pricing snapshot
+    paid_amount: int | None = None   # KES charged
+    paid_currency: str | None = None
 
 
 class AdminNumberOut(PublicNumberOut):
@@ -93,6 +100,7 @@ class NumberCreate(BaseModel):
     sms_capable: bool = True
     voice_capable: bool = False
     price: int = Field(gt=0, description="Minor units (e.g. cents)")
+    currency: Literal["USD", "KES"] = Field(default="KES", description="Pricing currency of `price` (USD or KES)")
     billing_period_days: int | None = Field(default=30, ge=1, le=3650)
     status: NumberStatus = NumberStatus.available
     provider: str = Field(default="manual", max_length=40)
@@ -111,6 +119,7 @@ class NumberUpdate(BaseModel):
     sms_capable: bool | None = None
     voice_capable: bool | None = None
     price: int | None = Field(default=None, gt=0)
+    currency: Literal["USD", "KES"] | None = None
     billing_period_days: int | None = Field(default=None, ge=1, le=3650)
     status: NumberStatus | None = None
     connection_status: ConnectionStatus | None = None

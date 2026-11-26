@@ -23,7 +23,9 @@ class Settings(BaseSettings):
     CORS_ORIGINS: str = "http://localhost:3000"
     PUBLIC_API_URL: str = ""  # public base URL that reaches /api (defaults to FRONTEND_URL, which proxies /api)
 
-    CURRENCY: str = "KES"
+    CURRENCY: str = "KES"  # settlement currency: wallets, order charges and Paystack payments
+    # Starting USD→KES rate, used only until an admin saves one in Admin → Pricing (stored in the DB).
+    USD_KES_RATE: str = "129.90"
 
     PAYSTACK_SECRET_KEY: str = ""
     PAYSTACK_PUBLIC_KEY: str = ""

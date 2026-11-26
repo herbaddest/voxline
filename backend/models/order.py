@@ -1,7 +1,9 @@
 import enum
 from datetime import datetime
 
-from sqlalchemy import BigInteger, DateTime, ForeignKey, Index, Integer, String, func
+from decimal import Decimal
+
+from sqlalchemy import BigInteger, DateTime, ForeignKey, Index, Integer, Numeric, String, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from database import Base
@@ -56,8 +58,17 @@ class Order(TimestampMixin, Base):
     item_detail: Mapped[str | None] = mapped_column(String(255))
     country_snapshot: Mapped[str] = mapped_column(String(100), nullable=False)
     country_iso: Mapped[str | None] = mapped_column(String(2))
+    # Pricing snapshot. `amount`/`currency` is what the customer is charged (KES, the wallet and
+    # Paystack currency) = price_kes + fee_amount. The rest preserves the historical conversion.
     amount: Mapped[int] = mapped_column(BigInteger, nullable=False)
     currency: Mapped[str] = mapped_column(String(3), nullable=False)
+    list_price: Mapped[int] = mapped_column(BigInteger, nullable=False)     # catalogue price, minor units
+    list_currency: Mapped[str] = mapped_column(String(3), nullable=False)   # currency the item is priced in
+    price_usd: Mapped[int] = mapped_column(BigInteger, nullable=False)      # USD cents (reference)
+    price_kes: Mapped[int] = mapped_column(BigInteger, nullable=False)      # KES cents before fees
+    fee_amount: Mapped[int] = mapped_column(BigInteger, default=0, nullable=False)
+    fx_rate: Mapped[Decimal] = mapped_column(Numeric(12, 4), nullable=False)  # KES per USD at order time
+    pricing_rate_id: Mapped[int | None] = mapped_column(ForeignKey("pricing_rates.id", ondelete="SET NULL"))
     billing_period_days: Mapped[int | None] = mapped_column(Integer)
 
     status: Mapped[OrderStatus] = mapped_column(str_enum(OrderStatus, "order_status"), default=OrderStatus.pending, nullable=False, index=True)

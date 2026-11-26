@@ -6,17 +6,17 @@ from database import get_db
 from models.number import Country, NumberStatus, NumberType, PhoneNumber
 from schemas.common import Page
 from schemas.numbers import CountryOut, PublicNumberOut
+from routes.serializers import number_out
+from services import pricing
 from services.numbers import inventory as inventory_service
 from services.orders import service as order_service
 
 router = APIRouter(prefix="/api", tags=["Numbers"])
 
-SORTS = {
-    "price_asc": PhoneNumber.price.asc(),
-    "price_desc": PhoneNumber.price.desc(),
-    "newest": PhoneNumber.created_at.desc(),
-    "number": PhoneNumber.number.asc(),
-}
+def _sorts(rate: pricing.Rate) -> dict:
+    key = pricing.kes_sort_key(PhoneNumber, rate)   # compare mixed USD/KES prices by KES value
+    return {"price_asc": key.asc(), "price_desc": key.desc(), "newest": PhoneNumber.created_at.desc(),
+            "number": PhoneNumber.number.asc()}
 
 
 @router.get("/countries", response_model=list[CountryOut])
@@ -41,15 +41,18 @@ def list_numbers(
     db.commit()
     stmt = inventory_service.public_numbers_query(country, q, number_type.value if number_type else None, include_reserved=not available_only)
     total = db.scalar(select(func.count()).select_from(stmt.order_by(None).subquery()))
-    items = db.scalars(stmt.order_by(SORTS[sort], PhoneNumber.id).offset((page - 1) * page_size).limit(page_size)).unique().all()
-    return Page(items=items, total=total, page=page, page_size=page_size)
+    rate = pricing.current_rate(db)
+    items = db.scalars(stmt.order_by(_sorts(rate)[sort], PhoneNumber.id).offset((page - 1) * page_size).limit(page_size)).unique().all()
+    return Page(items=[number_out(n, PublicNumberOut, rate) for n in items], total=total, page=page, page_size=page_size)
 
 
 @router.get("/numbers/featured", response_model=list[PublicNumberOut])
 def featured_numbers(limit: int = Query(6, ge=1, le=12), db: Session = Depends(get_db)):
     """A small spread of available numbers across countries (for the homepage)."""
+    rate = pricing.current_rate(db)
     sub = (
-        select(PhoneNumber.id, func.row_number().over(partition_by=PhoneNumber.country_id, order_by=PhoneNumber.price).label("rn"))
+        select(PhoneNumber.id, func.row_number().over(partition_by=PhoneNumber.country_id,
+                                                      order_by=pricing.kes_sort_key(PhoneNumber, rate)).label("rn"))
         .join(Country).where(PhoneNumber.status == NumberStatus.available, Country.is_active.is_(True)).subquery()
     )
     ids = db.scalars(select(sub.c.id).order_by(sub.c.rn, sub.c.id).limit(limit)).all()
@@ -57,7 +60,7 @@ def featured_numbers(limit: int = Query(6, ge=1, le=12), db: Session = Depends(g
         return []
     items = db.scalars(select(PhoneNumber).options(joinedload(PhoneNumber.country)).where(PhoneNumber.id.in_(ids))).all()
     order = {i: n for n, i in enumerate(ids)}
-    return sorted(items, key=lambda x: order[x.id])
+    return [number_out(n, PublicNumberOut, rate) for n in sorted(items, key=lambda x: order[x.id])]
 
 
 @router.get("/numbers/{number_id}", response_model=PublicNumberOut)
@@ -67,4 +70,4 @@ def get_number(number_id: int, db: Session = Depends(get_db)):
                          Country.is_active.is_(True)))
     if n is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Number not found or no longer listed")
-    return n
+    return number_out(n, PublicNumberOut, pricing.current_rate(db))

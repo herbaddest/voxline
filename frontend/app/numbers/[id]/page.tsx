@@ -5,9 +5,10 @@ import { use } from "react";
 import { NumberStatusBadge } from "@/components/status";
 import { ButtonLink, Container, Dl, ErrorText, IsoTag, Loading, Notice, Panel } from "@/components/ui";
 import { useAuth } from "@/lib/auth";
-import { NUMBER_TYPE_LABEL, money, period, prettyNumber } from "@/lib/format";
+import { NUMBER_TYPE_LABEL, period, prettyNumber } from "@/lib/format";
 import { useApi } from "@/lib/use-api";
 import type { PhoneNumber } from "@/lib/types";
+import { Price } from "@/components/price";
 
 export default function NumberDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
@@ -46,8 +47,8 @@ export default function NumberDetailPage({ params }: { params: Promise<{ id: str
 
           <Panel className="h-fit">
             <p className="text-[13px] text-muted">Price</p>
-            <p className="mt-1 text-xl font-semibold tabular">{money(n.price, n.currency)}</p>
-            <p className="text-[13px] text-muted">{period(n.billing_period_days)}</p>
+            <Price usd={n.price_usd} kes={n.price_kes} size="lg" className="mt-1" />
+            <p className="mt-1 text-[13px] text-muted">{period(n.billing_period_days)}</p>
             <div className="mt-5">
               {n.status !== "available" ? (
                 <Notice tone="warn">This number is reserved by another order. Check back later or choose another number.</Notice>

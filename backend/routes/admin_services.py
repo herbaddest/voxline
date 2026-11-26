@@ -13,6 +13,7 @@ from models.order import Order, OrderEvent, OrderStatus, ServiceType
 from models.proxy import ProxyAuthMethod, ProxyOrder, ProxyProduct
 from models.rdp import RDPOrder, RDPPlan
 from models.user import User
+from services import pricing
 from routes.serializers import order_load_options, order_out, product_out
 from schemas.common import Message, Page
 from schemas.orders import AdminOrderOut
@@ -51,16 +52,17 @@ def _list_products(db: Session, model, schema, q, country_id, status_filter, see
     if seeded is not None:
         stmt = stmt.where(model.is_seeded.is_(seeded))
     total = db.scalar(select(func.count()).select_from(stmt.order_by(None).subquery()))
-    items = db.scalars(stmt.order_by(Country.name, model.price, model.id).offset((page - 1) * page_size).limit(page_size)).unique().all()
-    return Page(items=[product_out(p, schema) for p in items], total=total, page=page, page_size=page_size)
+    rate = pricing.current_rate(db)
+    items = db.scalars(stmt.order_by(Country.name, pricing.kes_sort_key(model, rate), model.id).offset((page - 1) * page_size).limit(page_size)).unique().all()
+    return Page(items=[product_out(p, schema, rate=rate) for p in items], total=total, page=page, page_size=page_size)
 
 
 def _create_product(db: Session, model, schema, data):
     _country(db, data.country_id)
-    p = model(**data.model_dump(), currency=settings.CURRENCY)
+    p = model(**data.model_dump())
     db.add(p)
     db.commit()
-    return product_out(_get_product(db, model, p.id), schema)
+    return product_out(_get_product(db, model, p.id), schema, rate=pricing.current_rate(db))
 
 
 def _update_product(db: Session, model, schema, item_id: int, data):
@@ -73,7 +75,7 @@ def _update_product(db: Session, model, schema, item_id: int, data):
     for k, v in changes.items():
         setattr(p, k, v)   # existing orders keep their own price/spec snapshot
     db.commit()
-    return product_out(_get_product(db, model, item_id), schema)
+    return product_out(_get_product(db, model, item_id), schema, rate=pricing.current_rate(db))
 
 
 def _delete_product(db: Session, model, instance_model, fk: str, item_id: int) -> Message:
@@ -105,7 +107,7 @@ def create_proxy_product(data: ProxyProductCreate, db: Session = Depends(get_db)
 
 @router.get("/proxy-products/{product_id}", response_model=AdminProxyProductOut)
 def get_proxy_product(product_id: int, db: Session = Depends(get_db)):
-    return product_out(_get_product(db, ProxyProduct, product_id), AdminProxyProductOut)
+    return product_out(_get_product(db, ProxyProduct, product_id), AdminProxyProductOut, rate=pricing.current_rate(db))
 
 
 @router.patch("/proxy-products/{product_id}", response_model=AdminProxyProductOut)
@@ -134,7 +136,7 @@ def create_rdp_plan(data: RDPPlanCreate, db: Session = Depends(get_db)):
 
 @router.get("/rdp-plans/{plan_id}", response_model=AdminRDPPlanOut)
 def get_rdp_plan(plan_id: int, db: Session = Depends(get_db)):
-    return product_out(_get_product(db, RDPPlan, plan_id), AdminRDPPlanOut)
+    return product_out(_get_product(db, RDPPlan, plan_id), AdminRDPPlanOut, rate=pricing.current_rate(db))
 
 
 @router.patch("/rdp-plans/{plan_id}", response_model=AdminRDPPlanOut)

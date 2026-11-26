@@ -5,9 +5,10 @@ import { Suspense } from "react";
 import { Availability, CountryFilter, ResultsPanel, Spec, useFilters } from "@/components/catalog/browser";
 import { Badge, Container, IsoTag, Loading, PageHeader, Select, cx } from "@/components/ui";
 import { qs } from "@/lib/api";
-import { AUTH_LABEL, IP_TYPE_LABEL, PROTOCOL_LABEL, ROTATION_LABEL, duration, gb, money } from "@/lib/format";
+import { AUTH_LABEL, IP_TYPE_LABEL, PROTOCOL_LABEL, ROTATION_LABEL, duration, gb } from "@/lib/format";
 import { useApi } from "@/lib/use-api";
 import type { Country, Page, ProxyProduct } from "@/lib/types";
+import { Price } from "@/components/price";
 
 const PAGE_SIZE = 20;
 
@@ -30,8 +31,8 @@ function ProxyRow({ p }: { p: ProxyProduct }) {
             <p className="mt-0.5 text-[13px] text-muted">{[p.city, p.country.name].filter(Boolean).join(", ")}{p.description && ` · ${p.description}`}</p>
           </div>
           <div className="text-right">
-            <p className="font-medium tabular">{money(p.price, p.currency)}</p>
-            <p className="text-xs text-muted">for {duration(p.duration_days)}</p>
+            <Price usd={p.price_usd} kes={p.price_kes} align="right" />
+            <p className="mt-0.5 text-[11px] text-muted">for {duration(p.duration_days)}</p>
           </div>
         </div>
         <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-2 sm:grid-cols-5">

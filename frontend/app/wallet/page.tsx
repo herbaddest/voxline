@@ -7,7 +7,7 @@ import { RequireAuth } from "@/components/require-auth";
 import { TxStatusBadge } from "@/components/status";
 import { Button, Container, EmptyState, ErrorText, Field, Input, Loading, Notice, PageHeader, Pagination, Panel, PanelHeader, Table, Td, Th, cx } from "@/components/ui";
 import { api, ApiError, qs } from "@/lib/api";
-import { dateTime, money } from "@/lib/format";
+import { dateTime, money, usd } from "@/lib/format";
 import { useApi } from "@/lib/use-api";
 import type { Page, PaymentConfig, Transaction, Wallet, WalletEntry } from "@/lib/types";
 
@@ -73,13 +73,17 @@ function WalletView() {
 
   return (
     <Container className="py-8">
-      <PageHeader title="Wallet" description="Prepaid balance used to pay for numbers." />
+      <PageHeader title="Wallet" description="Prepaid balance in Kenyan Shillings, used to pay for numbers, proxies and RDPs." />
       <div className="grid gap-6 lg:grid-cols-[1fr_320px]">
         <div className="min-w-0 space-y-6 lg:order-1">
           <Panel>
             <p className="text-[13px] text-muted">Current balance</p>
             <p className="mt-1 text-2xl font-semibold tabular">{wallet.data ? money(wallet.data.balance, wallet.data.currency) : "—"}</p>
-            {wallet.data && <p className="mt-1 text-xs text-muted">Updated {dateTime(wallet.data.updated_at)}</p>}
+            {wallet.data && (
+              <p className="mt-1 text-xs text-muted">
+                ≈ {usd(wallet.data.balance_usd)} at today’s rate · Updated {dateTime(wallet.data.updated_at)}
+              </p>
+            )}
           </Panel>
 
           <Panel padded={false}>

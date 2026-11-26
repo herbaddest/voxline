@@ -9,7 +9,6 @@ import "./globals.css";
 export const metadata: Metadata = {
   title: { default: "Voxline — Virtual phone numbers", template: "%s · Voxline" },
   description: "Virtual phone numbers in multiple countries. Browse, pay from your wallet and track every order.",
-  icons: { icon: "/favicon.svg" },
 };
 
 export const viewport: Viewport = { themeColor: "#F7F6F2", width: "device-width", initialScale: 1 };

@@ -1,7 +1,9 @@
 import enum
 from datetime import datetime
 
-from sqlalchemy import JSON, BigInteger, DateTime, ForeignKey, Index, String
+from decimal import Decimal
+
+from sqlalchemy import JSON, BigInteger, DateTime, ForeignKey, Index, Numeric, String
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from database import Base
@@ -17,6 +19,7 @@ class TransactionStatus(str, enum.Enum):
 
 class TransactionPurpose(str, enum.Enum):
     wallet_deposit = "wallet_deposit"
+    order_payment = "order_payment"   # Paystack charge for one order: credited to the wallet, then debited for the order
 
 
 class Transaction(TimestampMixin, Base):
@@ -34,6 +37,9 @@ class Transaction(TimestampMixin, Base):
     )
     amount: Mapped[int] = mapped_column(BigInteger, nullable=False)  # minor units
     currency: Mapped[str] = mapped_column(String(3), nullable=False)
+    order_id: Mapped[int | None] = mapped_column(ForeignKey("orders.id", ondelete="SET NULL"), index=True)
+    fx_rate: Mapped[Decimal | None] = mapped_column(Numeric(12, 4))   # KES per USD when the payment started
+    amount_usd: Mapped[int | None] = mapped_column(BigInteger)        # USD cents equivalent (reference)
     status: Mapped[TransactionStatus] = mapped_column(
         str_enum(TransactionStatus, "transaction_status"), default=TransactionStatus.pending, nullable=False, index=True
     )
@@ -48,3 +54,8 @@ class Transaction(TimestampMixin, Base):
     raw_payload: Mapped[dict | None] = mapped_column(JSON)
 
     user = relationship("User")
+    order = relationship("Order")
+
+    @property
+    def order_reference(self) -> str | None:
+        return self.order.reference if self.order_id and self.order else None

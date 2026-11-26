@@ -2,11 +2,12 @@
 
 import Link from "next/link";
 import { useState } from "react";
+import { Price } from "@/components/price";
 import { RequireAuth } from "@/components/require-auth";
 import { OrderStatusBadge, PaymentStatusBadge, ProgressSteps, ServiceTypeBadge } from "@/components/status";
 import { ButtonLink, Container, EmptyState, ErrorText, IsoTag, Loading, PageHeader, Pagination, Panel, Select, cx } from "@/components/ui";
 import { qs } from "@/lib/api";
-import { date, money, relative } from "@/lib/format";
+import { date, relative } from "@/lib/format";
 import { useApi } from "@/lib/use-api";
 import { labelClass } from "@/lib/services";
 import type { Order, Page, ServiceType } from "@/lib/types";
@@ -93,8 +94,8 @@ function ProgressList() {
                       </div>
                     </div>
                     <div className="text-right text-[13px]">
-                      <p className="font-medium tabular">{money(o.amount, o.currency)}</p>
-                      <p className="text-muted">Ordered {date(o.created_at)}</p>
+                      <Price usd={o.price_usd} kes={o.amount} size="sm" align="right" />
+                      <p className="mt-1 text-xs text-muted">Ordered {date(o.created_at)}</p>
                     </div>
                   </div>
                   <div className="mt-3">
