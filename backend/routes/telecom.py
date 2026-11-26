@@ -3,10 +3,10 @@ from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy.orm import Session
 
 from database import get_db
-from services.messaging_service import ingest_inbound_sms
-from services.providers.base import ProviderError
-from services.providers.registry import get_provider
-from services.voice_service import ingest_inbound_call
+from services.numbers.messaging import ingest_inbound_sms
+from services.numbers.providers.base import ProviderError
+from services.numbers.providers.registry import get_provider
+from services.numbers.voice import ingest_inbound_call
 
 router = APIRouter(prefix="/api/telecom", tags=["Telecom (provider webhooks)"])
 

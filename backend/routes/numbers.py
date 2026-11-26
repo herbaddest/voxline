@@ -6,7 +6,8 @@ from database import get_db
 from models.number import Country, NumberStatus, NumberType, PhoneNumber
 from schemas.common import Page
 from schemas.numbers import CountryOut, PublicNumberOut
-from services import inventory_service, order_service
+from services.numbers import inventory as inventory_service
+from services.orders import service as order_service
 
 router = APIRouter(prefix="/api", tags=["Numbers"])
 

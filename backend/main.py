@@ -7,22 +7,26 @@ from sqlalchemy import text
 from core.config import settings
 from database import engine
 from middleware.security import SecurityMiddleware
-from routes import account, admin, auth, my_numbers, numbers, orders, payments, telecom, wallet
+from routes import (account, admin, admin_services, auth, catalog, my_numbers, my_services, numbers, orders, payments,
+                    telecom, wallet)
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 
 DESCRIPTION = """
-REST API for **Voxline**, a virtual phone number platform.
+REST API for **Voxline**, a marketplace for virtual phone numbers, proxies and RDP servers.
 
 * Browser clients authenticate with an httpOnly session cookie (set by `/api/auth/login`) and must send
   `X-Requested-With: voxline` on state-changing requests.
 * API clients can instead send `Authorization: Bearer <access_token>`.
 * All money values are integers in **minor units** (e.g. 150000 = KES 1,500.00).
+* Orders are generic: `POST /api/orders` with `service_type` (`number` | `proxy` | `rdp`) and `item_id`.
+* Proxy / RDP access details are encrypted at rest and only returned by the owner-only
+  `/api/my-services/{proxies|rdps}/{id}/credentials` endpoints.
 """
 
 app = FastAPI(
     title="Voxline API",
-    version="1.0.0",
+    version="2.0.0",
     description=DESCRIPTION,
     docs_url="/api/docs",
     redoc_url="/api/redoc",
@@ -38,8 +42,12 @@ app.add_middleware(
     allow_headers=["Content-Type", "Authorization", "X-Requested-With"],
 )
 
-for r in (auth, account, numbers, orders, my_numbers, wallet, payments, telecom, admin):
-    app.include_router(r.router)
+for router in (auth.router, account.router, numbers.router, catalog.proxies, catalog.rdps, orders.router,
+               my_services.proxies, my_services.rdps, wallet.router, payments.router, telecom.router,
+               admin.router, admin_services.router):
+    app.include_router(router)
+app.include_router(my_numbers.router, prefix="/api/my-services/numbers")
+app.include_router(my_numbers.router, prefix="/api/my-numbers", include_in_schema=False)  # v1 path, kept for compatibility
 
 
 @app.get("/api/health", tags=["System"])

@@ -4,8 +4,8 @@ from sqlalchemy.orm import Session
 
 from models.number import PhoneNumber
 from models.telecom import InboundMessage
-from services.providers.base import InboundSms
-from services.providers.registry import get_provider
+from services.numbers.providers.base import InboundSms
+from services.numbers.providers.registry import get_provider
 
 
 class FeatureUnavailable(Exception):

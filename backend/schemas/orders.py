@@ -2,12 +2,13 @@ from datetime import datetime
 
 from pydantic import BaseModel, Field
 
-from models.order import OrderStatus, PaymentStatus
+from models.order import OrderStatus, PaymentStatus, ServiceType
 from schemas.common import ORMModel
 
 
 class OrderCreate(BaseModel):
-    phone_number_id: int
+    service_type: ServiceType = Field(description="number | proxy | rdp")
+    item_id: int = Field(description="ID of the phone number, proxy product or RDP plan")
     pay_now: bool = Field(default=True, description="Pay from wallet immediately if balance allows")
 
 
@@ -19,10 +20,13 @@ class OrderEventOut(ORMModel):
 
 class OrderOut(ORMModel):
     reference: str
-    phone_number_id: int
-    number: str = Field(validation_alias="number_snapshot")
+    service_type: ServiceType
+    item_label: str
+    item_detail: str | None
+    item_id: int | None = None       # catalogue item (number / product / plan)
+    service_id: int | None = None    # service instance in My Services
     country: str = Field(validation_alias="country_snapshot")
-    country_iso: str | None = None
+    country_iso: str | None
     amount: int
     currency: str
     billing_period_days: int | None
@@ -41,6 +45,10 @@ class AdminOrderOut(OrderOut):
     id: int
     user_id: int
     user_email: str | None = None
+    delivery_set: bool | None = None       # proxy/RDP: credentials entered
+    service_status: str | None = None      # proxy/RDP instance status
+    allowed_ips: list[str] | None = None   # proxy: customer whitelist
+    delivery_note: str | None = None
 
 
 class OrderStatusUpdate(BaseModel):

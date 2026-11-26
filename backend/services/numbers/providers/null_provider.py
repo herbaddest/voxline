@@ -1,4 +1,4 @@
-from services.providers.base import ProviderNotConfigured, TelecomProvider
+from services.numbers.providers.base import ProviderNotConfigured, TelecomProvider
 
 _MSG = "No telecom provider is connected. Set TELECOM_PROVIDER and implement an adapter in services/providers/."
 

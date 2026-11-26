@@ -8,6 +8,12 @@ from database import Base
 from models.base import TimestampMixin, str_enum
 
 
+class ServiceType(str, enum.Enum):
+    number = "number"
+    proxy = "proxy"
+    rdp = "rdp"
+
+
 class OrderStatus(str, enum.Enum):
     pending = "pending"
     payment_confirmed = "payment_confirmed"
@@ -25,17 +31,31 @@ class PaymentStatus(str, enum.Enum):
 
 
 class Order(TimestampMixin, Base):
+    """Shared order record for every service category.
+
+    Category-specific data lives in its own table:
+      * number → `phone_number_id` (the PhoneNumber row is the service instance)
+      * proxy  → `ProxyOrder` (one-to-one via proxy_orders.order_id)
+      * rdp    → `RDPOrder`   (one-to-one via rdp_orders.order_id)
+    """
+
     __tablename__ = "orders"
-    __table_args__ = (Index("ix_orders_user_created", "user_id", "created_at"),)
+    __table_args__ = (
+        Index("ix_orders_user_created", "user_id", "created_at"),
+        Index("ix_orders_user_service", "user_id", "service_type"),
+    )
 
     id: Mapped[int] = mapped_column(primary_key=True)
     reference: Mapped[str] = mapped_column(String(32), unique=True, nullable=False, index=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
-    phone_number_id: Mapped[int] = mapped_column(ForeignKey("phone_numbers.id", ondelete="RESTRICT"), nullable=False, index=True)
+    service_type: Mapped[ServiceType] = mapped_column(str_enum(ServiceType, "service_type"), default=ServiceType.number, nullable=False, index=True)
+    phone_number_id: Mapped[int | None] = mapped_column(ForeignKey("phone_numbers.id", ondelete="RESTRICT"), index=True)
 
-    # Snapshot at time of order (numbers/prices can change later)
-    number_snapshot: Mapped[str] = mapped_column(String(20), nullable=False)
+    # Snapshot at time of order (catalogue items and prices can change later)
+    item_label: Mapped[str] = mapped_column(String(120), nullable=False)
+    item_detail: Mapped[str | None] = mapped_column(String(255))
     country_snapshot: Mapped[str] = mapped_column(String(100), nullable=False)
+    country_iso: Mapped[str | None] = mapped_column(String(2))
     amount: Mapped[int] = mapped_column(BigInteger, nullable=False)
     currency: Mapped[str] = mapped_column(String(3), nullable=False)
     billing_period_days: Mapped[int | None] = mapped_column(Integer)
@@ -50,6 +70,8 @@ class Order(TimestampMixin, Base):
 
     user = relationship("User", back_populates="orders", foreign_keys=[user_id])
     phone_number = relationship("PhoneNumber")
+    proxy_order = relationship("ProxyOrder", back_populates="order", uselist=False)
+    rdp_order = relationship("RDPOrder", back_populates="order", uselist=False)
     events = relationship("OrderEvent", back_populates="order", order_by="OrderEvent.id", cascade="all, delete-orphan")
 
 

@@ -8,11 +8,11 @@ from models.number import NumberStatus, PhoneNumber
 from models.order import Order, OrderStatus
 from models.user import User
 from schemas.numbers import MyNumberOut
-from services import order_service
-from services.messaging_service import FeatureUnavailable, list_messages, sms_availability
-from services.voice_service import list_calls, voice_availability
+from services.orders import service as order_service
+from services.numbers.messaging import FeatureUnavailable, list_messages, sms_availability
+from services.numbers.voice import list_calls, voice_availability
 
-router = APIRouter(prefix="/api/my-numbers", tags=["My Numbers"])
+router = APIRouter(tags=["My Services"])  # mounted at /api/my-services/numbers (and legacy /api/my-numbers) in main.py
 
 OWNED_STATUSES = (NumberStatus.assigned,)
 

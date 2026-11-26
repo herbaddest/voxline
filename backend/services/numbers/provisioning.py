@@ -9,7 +9,7 @@ from datetime import timedelta
 from core.config import settings
 from core.time import utcnow
 from models.number import ConnectionStatus, NumberStatus, PhoneNumber
-from services.providers.registry import get_provider
+from services.numbers.providers.registry import get_provider
 
 
 def begin_provisioning(number: PhoneNumber) -> str:

@@ -3,8 +3,8 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session, joinedload
 
 from models.number import Country, NumberStatus, PhoneNumber
-from services.providers.base import ProviderNotConfigured
-from services.providers.registry import get_provider
+from services.numbers.providers.base import ProviderNotConfigured
+from services.numbers.providers.registry import get_provider
 
 PUBLIC_STATUSES = (NumberStatus.available, NumberStatus.reserved)
 

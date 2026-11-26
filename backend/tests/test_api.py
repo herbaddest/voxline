@@ -120,7 +120,7 @@ def test_cannot_verify_other_users_transaction(user_client, paystack):
 # ---------------------------------------------------------------- orders & progress
 def test_order_with_insufficient_funds_stays_pending(user_client):
     nid = number_id(user_client, "+254711000001")
-    r = user_client.post("/api/orders", json={"phone_number_id": nid})
+    r = user_client.post("/api/orders", json={"service_type": "number", "item_id": nid})
     assert r.status_code == 201
     o = r.json()
     assert o["status"] == "pending" and o["payment_status"] == "unpaid"
@@ -128,7 +128,7 @@ def test_order_with_insufficient_funds_stays_pending(user_client):
     # someone else cannot take it
     other = _client()
     register(other, email="bob@example.com", name="Bob")
-    assert other.post("/api/orders", json={"phone_number_id": nid}).status_code == 409
+    assert other.post("/api/orders", json={"service_type": "number", "item_id": nid}).status_code == 409
     # cancel releases it
     assert user_client.post(f"/api/orders/{o['reference']}/cancel").json()["status"] == "cancelled"
     assert user_client.get(f"/api/numbers/{nid}").json()["status"] == "available"
@@ -137,7 +137,7 @@ def test_order_with_insufficient_funds_stays_pending(user_client):
 def test_full_order_lifecycle(user_client, admin_client, paystack):
     credit_wallet(user_client, paystack, 1000)
     nid = number_id(user_client, "+254711000001")
-    o = user_client.post("/api/orders", json={"phone_number_id": nid}).json()
+    o = user_client.post("/api/orders", json={"service_type": "number", "item_id": nid}).json()
     assert o["status"] == "payment_confirmed" and o["payment_status"] == "paid"
     assert user_client.get("/api/wallet").json()["balance"] == 50000
 
@@ -165,7 +165,7 @@ def test_full_order_lifecycle(user_client, admin_client, paystack):
 def test_cancel_paid_order_refunds(user_client, admin_client, paystack):
     credit_wallet(user_client, paystack, 1000)
     nid = number_id(user_client, "+254711000002")
-    user_client.post("/api/orders", json={"phone_number_id": nid})
+    user_client.post("/api/orders", json={"service_type": "number", "item_id": nid})
     oid = admin_client.get("/api/admin/orders").json()["items"][0]["id"]
     r = admin_client.patch(f"/api/admin/orders/{oid}/status", json={"status": "failed", "note": "Carrier rejected"})
     assert r.json()["payment_status"] == "refunded"
@@ -175,7 +175,7 @@ def test_cancel_paid_order_refunds(user_client, admin_client, paystack):
 
 def test_users_cannot_see_each_others_orders(user_client):
     nid = number_id(user_client, "+447700000001")
-    ref = user_client.post("/api/orders", json={"phone_number_id": nid}).json()["reference"]
+    ref = user_client.post("/api/orders", json={"service_type": "number", "item_id": nid}).json()["reference"]
     other = _client()
     register(other, email="bob@example.com", name="Bob")
     assert other.get(f"/api/progress/{ref}").status_code == 404

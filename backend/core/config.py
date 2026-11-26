@@ -34,6 +34,12 @@ class Settings(BaseSettings):
     ORDER_RESERVATION_MINUTES: int = 30
 
     TELECOM_PROVIDER: str = "none"
+    PROXY_PROVIDER: str = "manual"
+    RDP_PROVIDER: str = "manual"
+
+    # Fernet key for proxy/RDP credentials at rest. Generate with:
+    #   python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
+    CREDENTIALS_ENCRYPTION_KEY: str = ""
 
     @field_validator("COOKIE_DOMAIN", mode="before")
     @classmethod
@@ -66,3 +72,5 @@ settings = get_settings()
 
 if settings.is_production and settings.SECRET_KEY.startswith("dev-insecure"):
     raise RuntimeError("SECRET_KEY must be set in production")
+if settings.is_production and not settings.CREDENTIALS_ENCRYPTION_KEY:
+    raise RuntimeError("CREDENTIALS_ENCRYPTION_KEY must be set in production")

@@ -8,19 +8,26 @@ from core.deps import require_admin
 from core.security import generate_reference
 from database import get_db
 from models.number import ConnectionStatus, Country, NumberStatus, PhoneNumber
-from models.order import Order, OrderStatus, PaymentStatus
+from models.base import ProductStatus, ServiceStatus
+from models.order import Order, OrderStatus, PaymentStatus, ServiceType
+from models.proxy import ProxyOrder, ProxyProduct
+from models.rdp import RDPOrder, RDPPlan
 from models.transaction import Transaction, TransactionStatus
 from models.user import User, UserRole
 from models.wallet import Wallet, WalletEntryKind, WalletEntryType
-from routes.serializers import order_out
+from routes.serializers import order_load_options, order_out
 from schemas.admin import AdminStats, AdminUserOut, AdminUserUpdate
 from schemas.common import Message, Page
 from schemas.numbers import AdminNumberOut, CountryIn, CountryOut, CountryUpdate, NumberCreate, NumberUpdate
 from schemas.orders import AdminOrderOut, OrderStatusUpdate
 from schemas.wallet import AdminTransactionOut, WalletAdjustment, WalletOut
-from services import inventory_service, order_service, wallet_service
+from services import wallet_service
+from services.numbers import inventory as inventory_service
+from services.orders import service as order_service
+from services.proxies.provider import get_proxy_provider
+from services.rdps.provider import get_rdp_provider
 from services.notification_service import notify
-from services.providers.registry import get_provider
+from services.numbers.providers.registry import get_provider
 
 router = APIRouter(prefix="/api/admin", tags=["Admin"], dependencies=[Depends(require_admin)])
 
@@ -47,10 +54,19 @@ def stats(db: Session = Depends(get_db)):
         currency=settings.CURRENCY,
         paystack_configured=settings.paystack_configured,
         telecom_provider=get_provider().name,
+        proxy_products_active=count(select(func.count(ProxyProduct.id)).where(ProxyProduct.status == ProductStatus.active)),
+        rdp_plans_active=count(select(func.count(RDPPlan.id)).where(RDPPlan.status == ProductStatus.active)),
+        proxies_active=count(select(func.count(ProxyOrder.id)).where(ProxyOrder.service_status == ServiceStatus.active)),
+        rdps_active=count(select(func.count(RDPOrder.id)).where(RDPOrder.service_status == ServiceStatus.active)),
+        deliveries_pending=count(select(func.count(Order.id)).where(
+            Order.service_type.in_((ServiceType.proxy, ServiceType.rdp)),
+            Order.status.in_((OrderStatus.payment_confirmed, OrderStatus.processing)))),
+        proxy_provider=get_proxy_provider().name,
+        rdp_provider=get_rdp_provider().name,
     )
 
 
-@router.post("/maintenance/run", summary="Expire stale reservations and ended number terms (also run by cron script)")
+@router.post("/maintenance/run", summary="Expire stale reservations and ended service terms (also run by cron script)")
 def run_maintenance(db: Session = Depends(get_db)) -> dict:
     return order_service.run_housekeeping(db)
 
@@ -89,8 +105,9 @@ def delete_country(country_id: int, db: Session = Depends(get_db)):
     c = db.get(Country, country_id)
     if c is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Country not found")
-    if db.scalar(select(func.count(PhoneNumber.id)).where(PhoneNumber.country_id == c.id)):
-        raise HTTPException(status.HTTP_409_CONFLICT, "Country has numbers. Deactivate it instead.")
+    in_use = any(db.scalar(select(func.count(m.id)).where(m.country_id == c.id)) for m in (PhoneNumber, ProxyProduct, RDPPlan))
+    if in_use:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Country has numbers, proxies or RDP plans. Deactivate it instead.")
     db.delete(c)
     db.commit()
     return Message(detail="Country deleted")
@@ -204,16 +221,22 @@ def delete_number(number_id: int, db: Session = Depends(get_db)):
 def admin_orders(
     q: str | None = Query(None, max_length=60),
     status_filter: OrderStatus | None = Query(None, alias="status"),
+    service_type: ServiceType | None = None,
+    awaiting_delivery: bool = Query(False, description="Paid proxy/RDP orders not yet active"),
     page: int = Query(1, ge=1), page_size: int = Query(50, ge=1, le=200),
     db: Session = Depends(get_db),
 ):
-    stmt = select(Order).join(User, User.id == Order.user_id).options(
-        joinedload(Order.user), joinedload(Order.phone_number).joinedload(PhoneNumber.country), selectinload(Order.events))
+    stmt = select(Order).join(User, User.id == Order.user_id).options(*order_load_options(admin=True))
     if q:
         term = f"%{q.strip()}%"
-        stmt = stmt.where(or_(Order.reference.ilike(term), Order.number_snapshot.like(term), User.email.ilike(term)))
+        stmt = stmt.where(or_(Order.reference.ilike(term), Order.item_label.ilike(term), User.email.ilike(term)))
     if status_filter:
         stmt = stmt.where(Order.status == status_filter)
+    if service_type:
+        stmt = stmt.where(Order.service_type == service_type)
+    if awaiting_delivery:
+        stmt = stmt.where(Order.service_type.in_((ServiceType.proxy, ServiceType.rdp)),
+                          Order.status.in_((OrderStatus.payment_confirmed, OrderStatus.processing)))
     items, total = _page(db, stmt, page, page_size, (Order.created_at.desc(),))
     return Page(items=[order_out(o, admin=True) for o in items], total=total, page=page, page_size=page_size)
 
@@ -230,8 +253,8 @@ def order_transitions(order_id: int, db: Session = Depends(get_db)) -> list[str]
 def update_order_status(order_id: int, data: OrderStatusUpdate, admin: User = Depends(require_admin), db: Session = Depends(get_db)):
     order_service.admin_set_status(db, order_id, data.status, data.note, admin)
     db.commit()
-    o = db.scalar(select(Order).options(joinedload(Order.user), joinedload(Order.phone_number).joinedload(PhoneNumber.country),
-                                        selectinload(Order.events)).where(Order.id == order_id).execution_options(populate_existing=True))
+    o = db.scalar(select(Order).options(*order_load_options(admin=True)).where(Order.id == order_id)
+                  .execution_options(populate_existing=True))
     return order_out(o, admin=True)
 
 
@@ -263,6 +286,8 @@ def _user_out(db: Session, u: User) -> AdminUserOut:
     out = AdminUserOut.model_validate(u)
     out.wallet_balance = db.scalar(select(Wallet.balance).where(Wallet.user_id == u.id)) or 0
     out.numbers_count = db.scalar(select(func.count(PhoneNumber.id)).where(PhoneNumber.owner_id == u.id, PhoneNumber.status == NumberStatus.assigned)) or 0
+    out.proxies_count = db.scalar(select(func.count(ProxyOrder.id)).where(ProxyOrder.user_id == u.id, ProxyOrder.service_status == ServiceStatus.active)) or 0
+    out.rdps_count = db.scalar(select(func.count(RDPOrder.id)).where(RDPOrder.user_id == u.id, RDPOrder.service_status == ServiceStatus.active)) or 0
     out.orders_count = db.scalar(select(func.count(Order.id)).where(Order.user_id == u.id)) or 0
     return out
 

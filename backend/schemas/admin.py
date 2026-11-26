@@ -17,6 +17,8 @@ class AdminUserOut(ORMModel):
     last_login_at: datetime | None
     wallet_balance: int = 0
     numbers_count: int = 0
+    proxies_count: int = 0
+    rdps_count: int = 0
     orders_count: int = 0
 
 
@@ -37,3 +39,10 @@ class AdminStats(BaseModel):
     currency: str
     paystack_configured: bool
     telecom_provider: str
+    proxy_products_active: int = 0
+    rdp_plans_active: int = 0
+    proxies_active: int = 0
+    rdps_active: int = 0
+    deliveries_pending: int = 0
+    proxy_provider: str = "manual"
+    rdp_provider: str = "manual"

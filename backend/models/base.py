@@ -24,3 +24,20 @@ def str_enum(enum_cls: type[enum.Enum], name: str):
         validate_strings=True,
         values_callable=lambda e: [m.value for m in e],
     )
+
+
+class ProductStatus(str, enum.Enum):
+    """Catalogue state for proxy products and RDP plans."""
+    active = "active"        # listed and purchasable (subject to stock)
+    inactive = "inactive"    # hidden from customers
+    archived = "archived"    # removed but kept for order history
+
+
+class ServiceStatus(str, enum.Enum):
+    """Lifecycle of a delivered proxy / RDP service instance."""
+    provisioning = "provisioning"  # paid or awaiting payment; not delivered yet
+    active = "active"              # delivered; credentials visible to the owner
+    suspended = "suspended"        # temporarily disabled by an administrator
+    expired = "expired"            # term ended
+    cancelled = "cancelled"        # order cancelled/failed before delivery
+    terminated = "terminated"      # ended early after delivery

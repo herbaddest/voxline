@@ -1,6 +1,9 @@
+from models.base import ProductStatus, ServiceStatus
 from models.notification import Notification
 from models.number import ConnectionStatus, Country, NumberStatus, NumberType, PhoneNumber
-from models.order import Order, OrderEvent, OrderStatus, PaymentStatus
+from models.order import Order, OrderEvent, OrderStatus, PaymentStatus, ServiceType
+from models.proxy import ProxyAuthMethod, ProxyIPType, ProxyOrder, ProxyProduct, ProxyProtocol, ProxyRotation
+from models.rdp import OSFamily, RDPOrder, RDPPlan
 from models.telecom import CallDirection, CallRecord, InboundMessage
 from models.transaction import Transaction, TransactionPurpose, TransactionStatus
 from models.user import User, UserRole
@@ -8,7 +11,8 @@ from models.wallet import Wallet, WalletEntryKind, WalletEntryType, WalletTransa
 
 __all__ = [
     "CallDirection", "CallRecord", "ConnectionStatus", "Country", "InboundMessage", "Notification",
-    "NumberStatus", "NumberType", "Order", "OrderEvent", "OrderStatus", "PaymentStatus", "PhoneNumber",
-    "Transaction", "TransactionPurpose", "TransactionStatus", "User", "UserRole", "Wallet",
-    "WalletEntryKind", "WalletEntryType", "WalletTransaction",
+    "NumberStatus", "NumberType", "OSFamily", "Order", "OrderEvent", "OrderStatus", "PaymentStatus", "PhoneNumber",
+    "ProductStatus", "ProxyAuthMethod", "ProxyIPType", "ProxyOrder", "ProxyProduct", "ProxyProtocol", "ProxyRotation",
+    "RDPOrder", "RDPPlan", "ServiceStatus", "ServiceType", "Transaction", "TransactionPurpose", "TransactionStatus",
+    "User", "UserRole", "Wallet", "WalletEntryKind", "WalletEntryType", "WalletTransaction",
 ]

@@ -1,14 +1,62 @@
-"""Helpers that turn ORM objects into response schemas with derived fields."""
-from models.order import Order
+"""Helpers that turn ORM objects into response schemas with derived fields.
+
+Credentials are NEVER serialized here: list/detail payloads only expose whether access details
+exist (`credentials_available` / `delivery_set`). The decrypted values are served exclusively by the
+owner-only `/credentials` endpoints in routes/my_services.py.
+"""
+from sqlalchemy.orm import joinedload, selectinload
+
+from models.order import Order, ServiceType
 from schemas.orders import AdminOrderOut, OrderOut
+from schemas.products import MyProxyOut, MyRDPOut, ProxyProductOut, RDPPlanOut
+from services.catalog_common import stock_label
+
+
+def order_load_options(admin: bool = False) -> list:
+    opts = [selectinload(Order.events), joinedload(Order.proxy_order), joinedload(Order.rdp_order)]
+    if admin:
+        opts.append(joinedload(Order.user))
+    return opts
+
+
+def _instance(order: Order):
+    if order.service_type == ServiceType.proxy:
+        return order.proxy_order
+    if order.service_type == ServiceType.rdp:
+        return order.rdp_order
+    return None
 
 
 def order_out(order: Order, admin: bool = False) -> OrderOut:
     schema = AdminOrderOut if admin else OrderOut
     out = schema.model_validate(order)
-    pn = order.phone_number
-    if pn is not None and pn.country is not None:
-        out.country_iso = pn.country.iso_code
-    if admin and order.user is not None:
-        out.user_email = order.user.email
+    inst = _instance(order)
+    if order.service_type == ServiceType.number:
+        out.item_id = out.service_id = order.phone_number_id
+    elif inst is not None:
+        out.service_id = inst.id
+        out.item_id = inst.proxy_product_id if order.service_type == ServiceType.proxy else inst.rdp_plan_id
+    if admin:
+        out.user_email = order.user.email if order.user else None
+        if inst is not None:
+            out.delivery_set = inst.credentials_enc is not None
+            out.service_status = inst.service_status.value
+            out.delivery_note = inst.delivery_note
+            if order.service_type == ServiceType.proxy:
+                out.allowed_ips = inst.allowed_ips
+    return out
+
+
+def product_out(p, schema=None):
+    schema = schema or (ProxyProductOut if hasattr(p, "protocol") else RDPPlanOut)
+    out = schema.model_validate(p)
+    out.stock_label = stock_label(p.stock)
+    return out
+
+
+def my_service_out(inst):
+    schema = MyProxyOut if hasattr(inst, "protocol") else MyRDPOut
+    out = schema.model_validate(inst)
+    out.order_reference = inst.order.reference if inst.order else None
+    out.credentials_available = inst.credentials_enc is not None
     return out

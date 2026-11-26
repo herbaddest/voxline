@@ -4,9 +4,9 @@ from sqlalchemy.orm import Session
 
 from models.number import PhoneNumber
 from models.telecom import CallDirection, CallRecord
-from services.messaging_service import FeatureUnavailable
-from services.providers.base import InboundCall
-from services.providers.registry import get_provider
+from services.numbers.messaging import FeatureUnavailable
+from services.numbers.providers.base import InboundCall
+from services.numbers.providers.registry import get_provider
 
 
 def voice_availability(number: PhoneNumber) -> tuple[bool, str]:
