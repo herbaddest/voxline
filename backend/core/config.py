@@ -11,6 +11,9 @@ class Settings(BaseSettings):
     ENVIRONMENT: str = "development"
 
     DATABASE_URL: str = "postgresql+psycopg://voxline:voxline@localhost:5432/voxline"
+    # Connection pool per process. Keep it small on hosted poolers (Supabase free allows few clients).
+    DB_POOL_SIZE: int = 5
+    DB_MAX_OVERFLOW: int = 10
 
     SECRET_KEY: str = "dev-insecure-secret-change-me"
     JWT_ALGORITHM: str = "HS256"
@@ -56,6 +59,17 @@ class Settings(BaseSettings):
     # Fernet key for proxy/RDP credentials at rest. Generate with:
     #   python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
     CREDENTIALS_ENCRYPTION_KEY: str = ""
+
+    @field_validator("DATABASE_URL", mode="before")
+    @classmethod
+    def psycopg_driver(cls, v):
+        # Hosts (Supabase, Neon, Render) hand out postgres:// or postgresql:// URLs; use the psycopg 3 driver.
+        if isinstance(v, str):
+            v = v.strip()
+            for prefix in ("postgres://", "postgresql://"):
+                if v.startswith(prefix):
+                    return "postgresql+psycopg://" + v[len(prefix):]
+        return v
 
     @field_validator("COOKIE_DOMAIN", mode="before")
     @classmethod

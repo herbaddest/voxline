@@ -1,0 +1,39 @@
+# Render Blueprint: Dashboard → New → Blueprint → pick this repository.
+# One free web service runs the website and the API; the database is Supabase (free).
+services:
+  - type: web
+    name: voxline
+    runtime: docker
+    plan: free
+    region: frankfurt
+    dockerfilePath: ./deploy/render/Dockerfile
+    dockerContext: .
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      # Supabase → Connect → "Session pooler" URI (port 5432), with your database password filled in
+      - key: DATABASE_URL
+        sync: false
+      - key: SECRET_KEY
+        generateValue: true
+      # First admin account, created on first start (an existing password is never changed)
+      - key: ADMIN_EMAIL
+        sync: false
+      - key: ADMIN_PASSWORD
+        sync: false
+      # Supabase's free pooler allows only a few connections
+      - key: DB_POOL_SIZE
+        value: "3"
+      - key: DB_MAX_OVERFLOW
+        value: "2"
+      - key: CURRENCY
+        value: KES
+      - key: USD_KES_RATE
+        value: "129.90"
+      - key: MIN_PROXY_USD
+        value: "8.00"
+      # Add when ready (Paystack → Settings → API Keys & Webhooks)
+      - key: PAYSTACK_SECRET_KEY
+        sync: false
+      - key: PAYSTACK_PUBLIC_KEY
+        sync: false
