@@ -101,7 +101,7 @@ function ProxiesBrowser() {
             {(items) => <ul className="divide-y divide-line">{items.map((p) => <ProxyRow key={p.id} p={p} />)}</ul>}
           </ResultsPanel>
           <p className="mt-3 text-xs text-muted">
-            Prices cover the full period shown. IPv4 works on every site; IPv6 costs much less but works only where sites support it.
+            Prices cover the full period shown. Every proxy starts at $8. IPv4 works on every site; IPv6 works only where sites support it.
             Proxies are delivered by our team after payment; your order’s Progress page shows each step.
           </p>
         </section>

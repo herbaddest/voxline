@@ -1,6 +1,8 @@
 from datetime import datetime
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
+
+from models.credit_pack import PACK_MIN, valid_pack_credits
 
 from models.transaction import TransactionPurpose, TransactionStatus
 from models.wallet import WalletEntryKind, WalletEntryType
@@ -77,18 +79,28 @@ class AdminCreditPackOut(ORMModel):
     created_at: datetime
 
 
+def _check_pack_credits(v: int | None) -> int | None:
+    if v is not None and not valid_pack_credits(v):
+        raise ValueError("Credit packs start at $5 and go up in $5 steps ($5, $10, $15, …).")
+    return v
+
+
 class CreditPackIn(BaseModel):
-    credits: int = Field(ge=100, le=1_000_000, description="USD cents; at least $1")
+    credits: int = Field(ge=PACK_MIN, le=1_000_000, description="USD cents: $5 or more, in $5 steps")
     label: str | None = Field(default=None, max_length=60)
     is_active: bool = True
     sort_order: int = Field(default=100, ge=0, le=10_000)
 
+    _credits = field_validator("credits")(_check_pack_credits)
+
 
 class CreditPackUpdate(BaseModel):
-    credits: int | None = Field(default=None, ge=100, le=1_000_000)
+    credits: int | None = Field(default=None, ge=PACK_MIN, le=1_000_000)
     label: str | None = Field(default=None, max_length=60)
     is_active: bool | None = None
     sort_order: int | None = Field(default=None, ge=0, le=10_000)
+
+    _credits = field_validator("credits")(_check_pack_credits)
 
 
 class DepositInit(BaseModel):

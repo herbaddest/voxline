@@ -4,6 +4,14 @@ from sqlalchemy.orm import Mapped, mapped_column
 from database import Base
 from models.base import TimestampMixin
 
+# Credits are sold from $5 upwards in $5 steps ($5, $10, $15, …). Amounts are USD cents.
+PACK_MIN = 500
+PACK_STEP = 500
+
+
+def valid_pack_credits(credits: int) -> bool:
+    return credits >= PACK_MIN and credits % PACK_STEP == 0
+
 
 class CreditPack(TimestampMixin, Base):
     """A top-up option. Customers buy credits in packs; 1 credit = 1 US dollar.

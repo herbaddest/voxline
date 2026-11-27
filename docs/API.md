@@ -151,7 +151,7 @@ How a payment is processed safely:
 | GET | `/api/admin/pricing/history` | Every rate and fee change, newest first, with `created_by_email`. |
 | POST | `/api/admin/pricing` | `{usd_kes_rate, fee_percent=0, fee_fixed=0, note?}` adds a new rate version. The fee is the **top-up fee** on credit packs. |
 | GET | `/api/admin/credit-packs` | All packs, including hidden ones: `{id, credits, label, is_active, sort_order, created_at}`. |
-| POST | `/api/admin/credit-packs` | `{credits (USD cents, ≥ 100), label?, is_active=true, sort_order=100}`. |
+| POST | `/api/admin/credit-packs` | `{credits (USD cents: 500 or more, in steps of 500, i.e. $5, $10, $15 …), label?, is_active=true, sort_order=100}`. Other amounts return 422. `GET /api/wallet/packs` never lists a pack outside this rule. |
 | PATCH | `/api/admin/credit-packs/{id}` | Any of the fields above. |
 | DELETE | `/api/admin/credit-packs/{id}` | Deletes the pack, or hides it if it was ever bought. |
 | GET | `/api/admin/stats` | Platform counts (including active proxies/RDPs, listed products and `deliveries_pending`), plus Paystack, telecom and proxy/RDP provider status. |

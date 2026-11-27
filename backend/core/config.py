@@ -42,7 +42,12 @@ class Settings(BaseSettings):
     # Price floors (USD) enforced when an administrator sets prices. KES prices are compared at the current rate.
     MIN_SERVICE_NUMBER_USD: str = "5.00"     # per-service numbers (WhatsApp, Telegram, …)
     MIN_GENERAL_NUMBER_USD: str = "10.00"    # general-use numbers
-    MIN_IPV4_PROXY_USD: str = "8.00"         # IPv4 proxies (IPv6 has no floor)
+    MIN_PROXY_USD: str = "8.00"              # every proxy, IPv4 and IPv6
+    MIN_IPV4_PROXY_USD: str = ""             # deprecated name for MIN_PROXY_USD (still read if set)
+
+    @property
+    def proxy_floor_usd(self) -> str:
+        return self.MIN_IPV4_PROXY_USD or self.MIN_PROXY_USD
 
     TELECOM_PROVIDER: str = "none"
     PROXY_PROVIDER: str = "manual"

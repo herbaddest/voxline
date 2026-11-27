@@ -45,7 +45,7 @@ function ProxyForm({ countries, initial, onDone }: { countries: Country[]; initi
     <form onSubmit={submit} className="space-y-4">
       <CommercialFields f={f} set={set} countries={countries} top />
       <div className="grid gap-4 sm:grid-cols-3">
-        <Field label="City (optional)"><Input maxLength={80} value={f.city} onChange={(e) => set("city", e.target.value)} /></Field>
+        <Field label="City (optional)" hint="Leave empty to show only the country"><Input maxLength={80} value={f.city} onChange={(e) => set("city", e.target.value)} /></Field>
         <Field label="Protocol">
           <Select value={f.protocol} onChange={(e) => set("protocol", e.target.value)}>
             {Object.entries(PROTOCOL_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
@@ -56,7 +56,7 @@ function ProxyForm({ countries, initial, onDone }: { countries: Country[]; initi
             {Object.entries(IP_TYPE_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
           </Select>
         </Field>
-        <Field label="IP version" hint={f.ip_version === "ipv4" ? "IPv4 minimum is $8.00" : undefined}>
+        <Field label="IP version" hint="Every proxy is at least $8.00">
           <Select value={f.ip_version} onChange={(e) => set("ip_version", e.target.value)}>
             {Object.entries(IP_VERSION_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
           </Select>

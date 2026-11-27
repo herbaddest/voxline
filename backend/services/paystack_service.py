@@ -91,9 +91,9 @@ def initialize_topup(db: Session, client: PaystackClient, user: User, pack_id: i
     if not settings.paystack_configured and not client.secret_key:
         raise PaystackNotConfigured()
     from core.security import generate_reference
-    from models.credit_pack import CreditPack
+    from models.credit_pack import CreditPack, valid_pack_credits
     pack = db.get(CreditPack, pack_id)
-    if pack is None or not pack.is_active:
+    if pack is None or not pack.is_active or not valid_pack_credits(pack.credits):
         raise HTTPException(status.HTTP_404_NOT_FOUND, "That credit pack is not available")
     wallet_service.get_or_create_wallet(db, user.id)
     q = pricing.topup_quote(pack.credits, pricing.current_rate(db))

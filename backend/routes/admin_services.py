@@ -60,12 +60,10 @@ def _list_products(db: Session, model, schema, q, country_id, status_filter, see
 
 
 def _check_proxy_price(db: Session, p: ProxyProduct) -> None:
-    """IPv4 proxies may not be priced under MIN_IPV4_PROXY_USD (default $8). IPv6 has no floor."""
-    if p.ip_version != ProxyIPVersion.ipv4:
-        return
-    floor = Decimal(settings.MIN_IPV4_PROXY_USD)
+    """No proxy (IPv4 or IPv6) may be priced under MIN_PROXY_USD (default $8)."""
+    floor = Decimal(settings.proxy_floor_usd)
     if Decimal(pricing.to_usd(p.price, p.currency, pricing.current_rate(db))) < floor * 100:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, f"IPv4 proxies start at ${floor:.2f}. Raise the price or choose IPv6.")
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, f"Proxies start at ${floor:.2f}. Raise the price.")
 
 
 def _create_product(db: Session, model, schema, data, check=None):

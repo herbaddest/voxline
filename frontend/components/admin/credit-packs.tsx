@@ -50,7 +50,7 @@ export function CreditPacks({ version }: { version: number }) {
 
   return (
     <Panel padded={false} className="mt-6">
-      <PanelHeader title="Credit packs" description="What customers can buy on the Credits page. 1 credit = $1; Paystack charges the KES amount at the current rate plus the top-up fee." />
+      <PanelHeader title="Credit packs" description="What customers can buy on the Credits page. 1 credit = $1. Packs start at $5 and go up in $5 steps. Paystack charges the KES amount at the current rate plus the top-up fee." />
       {list.error ? (
         <div className="p-5"><ErrorText>{list.error.message}</ErrorText></div>
       ) : !list.data ? (
@@ -92,7 +92,7 @@ export function CreditPacks({ version }: { version: number }) {
         </Table>
       )}
       <form onSubmit={add} className="grid gap-3 border-t border-line p-5 sm:grid-cols-[140px_1fr_100px_auto] sm:items-end">
-        <Field label="Credits ($)"><Input required type="number" min="1" step="0.01" value={form.credits} onChange={(e) => setForm({ ...form, credits: e.target.value })} /></Field>
+        <Field label="Credits ($)" hint="$5, $10, $15 …"><Input required type="number" min="5" step="5" value={form.credits} onChange={(e) => setForm({ ...form, credits: e.target.value })} /></Field>
         <Field label="Label (optional)"><Input maxLength={60} value={form.label} placeholder="Most popular" onChange={(e) => setForm({ ...form, label: e.target.value })} /></Field>
         <Field label="Order"><Input type="number" min="0" max="10000" value={form.sort_order} onChange={(e) => setForm({ ...form, sort_order: e.target.value })} /></Field>
         <Button type="submit" variant="secondary" loading={busy === "add"}>Add pack</Button>

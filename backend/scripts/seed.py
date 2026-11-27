@@ -81,26 +81,45 @@ SERVICES = [
 NOT_SOLD = {("whatsapp", "RW")}
 
 # Proxies and RDP plans are priced in USD (KES is derived at the current rate).
-# IPv4 proxies start at $8 (MIN_IPV4_PROXY_USD). IPv6 is sold per IP and costs far less, but only works on
-# sites that support IPv6 (roughly half; not Google search or YouTube).
+# Every proxy starts at $8 (MIN_PROXY_USD), IPv4 and IPv6 alike. IPv6 only works on sites that support
+# IPv6 (roughly half; not Google search or YouTube), which the catalogue says on every IPv6 product.
+# Names carry no city: the country is shown as a tag next to the name. USA listings keep "USA" in the name.
 # (name, iso, city, protocol, ip_type, ip_version, auth, rotation, bandwidth_gb, days, price_usd, stock)
 PROXIES = [
-    ("Nairobi Datacenter HTTP", "KE", "Nairobi", "http", "datacenter", "ipv4", "user_pass", "static", None, 30, "8.00", 25),
-    ("Nairobi Datacenter SOCKS5", "KE", "Nairobi", "socks5", "datacenter", "ipv4", "both", "static", None, 30, "8.50", 15),
-    ("Kenya Residential Rotating", "KE", None, "https", "residential", "ipv4", "user_pass", "rotating", 5, 30, "13.90", 10),
-    ("Lagos ISP Static", "NG", "Lagos", "http", "isp", "ipv4", "both", "static", 50, 30, "11.50", 8),
-    ("Johannesburg Datacenter", "ZA", "Johannesburg", "https", "datacenter", "ipv4", "user_pass", "static", None, 30, "8.40", 20),
-    ("London Datacenter HTTPS", "GB", "London", "https", "datacenter", "ipv4", "user_pass", "static", None, 30, "8.90", 30),
-    ("UK Residential Rotating", "GB", None, "socks5", "residential", "ipv4", "user_pass", "rotating", 10, 30, "24.60", 6),
-    ("New York ISP Static", "US", "New York", "http", "isp", "ipv4", "both", "static", 100, 30, "14.60", 12),
-    ("US Mobile 4G", "US", None, "socks5", "mobile", "ipv4", "user_pass", "rotating", 5, 7, "19.25", 3),
-    ("Frankfurt Datacenter SOCKS5", "DE", "Frankfurt", "socks5", "datacenter", "ipv4", "ip_whitelist", "static", None, 30, "8.60", 20),
-    ("Amsterdam Datacenter HTTP", "NL", "Amsterdam", "http", "datacenter", "ipv4", "user_pass", "static", None, 90, "22.50", None),
-    ("Frankfurt IPv6 Datacenter", "DE", "Frankfurt", "socks5", "datacenter", "ipv6", "user_pass", "static", None, 30, "1.20", 200),
-    ("Amsterdam IPv6 Datacenter", "NL", "Amsterdam", "http", "datacenter", "ipv6", "user_pass", "static", None, 30, "1.20", 200),
-    ("London IPv6 Datacenter", "GB", "London", "https", "datacenter", "ipv6", "user_pass", "static", None, 30, "1.40", 150),
-    ("New York IPv6 Datacenter", "US", "New York", "http", "datacenter", "ipv6", "both", "static", None, 30, "1.40", 150),
+    ("Datacenter HTTP", "KE", None, "http", "datacenter", "ipv4", "user_pass", "static", None, 30, "8.00", 25),
+    ("Datacenter SOCKS5", "KE", None, "socks5", "datacenter", "ipv4", "both", "static", None, 30, "8.50", 15),
+    ("Residential Rotating", "KE", None, "https", "residential", "ipv4", "user_pass", "rotating", 5, 30, "13.90", 10),
+    ("ISP Static", "NG", None, "http", "isp", "ipv4", "both", "static", 50, 30, "11.50", 8),
+    ("Datacenter HTTPS", "ZA", None, "https", "datacenter", "ipv4", "user_pass", "static", None, 30, "8.40", 20),
+    ("Datacenter HTTPS", "GB", None, "https", "datacenter", "ipv4", "user_pass", "static", None, 30, "8.90", 30),
+    ("Residential Rotating", "GB", None, "socks5", "residential", "ipv4", "user_pass", "rotating", 10, 30, "24.60", 6),
+    ("USA ISP Static", "US", None, "http", "isp", "ipv4", "both", "static", 100, 30, "14.60", 12),
+    ("USA Mobile 4G", "US", None, "socks5", "mobile", "ipv4", "user_pass", "rotating", 5, 7, "19.25", 3),
+    ("Datacenter SOCKS5", "DE", None, "socks5", "datacenter", "ipv4", "ip_whitelist", "static", None, 30, "8.60", 20),
+    ("Datacenter HTTP", "NL", None, "http", "datacenter", "ipv4", "user_pass", "static", None, 90, "22.50", None),
+    ("IPv6 Datacenter", "DE", None, "socks5", "datacenter", "ipv6", "user_pass", "static", None, 30, "8.00", 200),
+    ("IPv6 Datacenter", "NL", None, "http", "datacenter", "ipv6", "user_pass", "static", None, 30, "8.00", 200),
+    ("IPv6 Datacenter", "GB", None, "https", "datacenter", "ipv6", "user_pass", "static", None, 30, "8.00", 150),
+    ("USA IPv6 Datacenter", "US", None, "http", "datacenter", "ipv6", "both", "static", None, 30, "8.00", 150),
 ]
+# Names used by earlier versions of this seed, so existing seeded rows are renamed instead of duplicated.
+LEGACY_PROXY_NAMES = {
+    ("Datacenter HTTP", "KE"): "Nairobi Datacenter HTTP",
+    ("Datacenter SOCKS5", "KE"): "Nairobi Datacenter SOCKS5",
+    ("Residential Rotating", "KE"): "Kenya Residential Rotating",
+    ("ISP Static", "NG"): "Lagos ISP Static",
+    ("Datacenter HTTPS", "ZA"): "Johannesburg Datacenter",
+    ("Datacenter HTTPS", "GB"): "London Datacenter HTTPS",
+    ("Residential Rotating", "GB"): "UK Residential Rotating",
+    ("USA ISP Static", "US"): "New York ISP Static",
+    ("USA Mobile 4G", "US"): "US Mobile 4G",
+    ("Datacenter SOCKS5", "DE"): "Frankfurt Datacenter SOCKS5",
+    ("Datacenter HTTP", "NL"): "Amsterdam Datacenter HTTP",
+    ("IPv6 Datacenter", "DE"): "Frankfurt IPv6 Datacenter",
+    ("IPv6 Datacenter", "NL"): "Amsterdam IPv6 Datacenter",
+    ("IPv6 Datacenter", "GB"): "London IPv6 Datacenter",
+    ("USA IPv6 Datacenter", "US"): "New York IPv6 Datacenter",
+}
 
 # (name, iso, location, os_family, os_name, cpu, ram, storage, storage_type, bandwidth_gb, admin, days, price_usd, stock)
 RDPS = [
@@ -161,11 +180,18 @@ def seed() -> None:
         proxies_added = proxies_synced = 0
         for name, iso, city, proto, ip_type, ip_ver, auth, rot, bw, days, price, stock in PROXIES:
             cents = int(Decimal(price) * 100)
-            existing = db.scalar(select(ProxyProduct).where(ProxyProduct.name == name, ProxyProduct.country_id == by_iso[iso].id))
+            cid = by_iso[iso].id
+            existing = db.scalar(select(ProxyProduct).where(ProxyProduct.name == name, ProxyProduct.country_id == cid))
+            if existing is None and (name, iso) in LEGACY_PROXY_NAMES:
+                existing = db.scalar(select(ProxyProduct).where(ProxyProduct.name == LEGACY_PROXY_NAMES[(name, iso)],
+                                                                ProxyProduct.country_id == cid, ProxyProduct.is_seeded.is_(True)))
             if existing is not None:
-                # Seeded listings follow the seed table (v6 raised IPv4 to $8+ and added IP versions).
-                if existing.is_seeded and (existing.price, existing.currency, existing.ip_version.value) != (cents, "USD", ip_ver):
-                    existing.price, existing.currency, existing.ip_version = cents, "USD", ProxyIPVersion(ip_ver)
+                # Seeded listings follow the seed table: names without cities, every proxy at $8 or more.
+                want = (name, city, cents, "USD", ip_ver)
+                have = (existing.name, existing.city, existing.price, existing.currency, existing.ip_version.value)
+                if existing.is_seeded and have != want:
+                    existing.name, existing.city, existing.price, existing.currency = name, city, cents, "USD"
+                    existing.ip_version = ProxyIPVersion(ip_ver)
                     proxies_synced += 1
                 continue
             db.add(ProxyProduct(
@@ -189,7 +215,7 @@ def seed() -> None:
             rdps_added += 1
         db.commit()
         print(f"Countries: {len(by_iso)}  |  seeded numbers added: {added}  |  number services: {services_added}  |  "
-              f"proxy products: {proxies_added} (repriced {proxies_synced})  |  RDP plans: {rdps_added}")
+              f"proxy products: {proxies_added} (updated {proxies_synced})  |  RDP plans: {rdps_added}")
     finally:
         db.close()
 

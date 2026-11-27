@@ -229,3 +229,22 @@ def test_admin_suspend_user_ends_session(admin_client, user_client):
     uid = next(u["id"] for u in admin_client.get("/api/admin/users").json()["items"] if u["email"] == "ann@example.com")
     assert admin_client.patch(f"/api/admin/users/{uid}", json={"is_active": False}).status_code == 200
     assert user_client.get("/api/auth/me").status_code == 401
+
+
+def test_credit_packs_start_at_5_in_5_dollar_steps(admin_client, client):
+    for bad in (100, 400, 700, 1250):
+        r = admin_client.post("/api/admin/credit-packs", json={"credits": bad})
+        assert r.status_code == 422, (bad, r.text)
+    ok = admin_client.post("/api/admin/credit-packs", json={"credits": 3500, "label": "Test"})
+    assert ok.status_code == 201, ok.text
+    assert admin_client.patch(f"/api/admin/credit-packs/{ok.json()['id']}", json={"credits": 3550}).status_code == 422
+    # a stray pack under $5 in the database is never offered
+    from database import SessionLocal
+    from models.credit_pack import CreditPack
+    db = SessionLocal()
+    db.add(CreditPack(credits=200, is_active=True))
+    db.commit()
+    db.close()
+    offered = [p["credits"] for p in client.get("/api/wallet/packs").json()]
+    assert 200 not in offered and 3500 in offered
+    assert all(c >= 500 and c % 500 == 0 for c in offered)

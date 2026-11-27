@@ -183,18 +183,20 @@ def test_service_with_orders_cannot_be_deleted(user_client, admin_client):
     assert user_client.get("/api/admin/number-services").status_code == 403
 
 
-def test_proxy_ip_versions_and_ipv4_floor(admin_client, client):
+def test_proxy_floor_applies_to_ipv4_and_ipv6(admin_client, client):
     countries = admin_client.get("/api/admin/countries").json()
     ke = next(c for c in countries if c["iso_code"] == "KE")
     base = {"name": "Test proxy", "country_id": ke["id"], "protocol": "http", "ip_type": "datacenter", "duration_days": 30,
             "currency": "USD"}
     r = admin_client.post("/api/admin/proxy-products", json={**base, "price": 300})
-    assert r.status_code == 422 and "IPv4" in r.json()["detail"]
+    assert r.status_code == 422 and "$8.00" in r.json()["detail"]
+    r6 = admin_client.post("/api/admin/proxy-products", json={**base, "name": "Cheap IPv6", "price": 120, "ip_version": "ipv6"})
+    assert r6.status_code == 422 and "$8.00" in r6.json()["detail"]
     v4 = admin_client.post("/api/admin/proxy-products", json={**base, "price": 800})
     assert v4.status_code == 201 and v4.json()["ip_version"] == "ipv4"
-    v6 = admin_client.post("/api/admin/proxy-products", json={**base, "name": "Test IPv6", "price": 120, "ip_version": "ipv6"})
+    v6 = admin_client.post("/api/admin/proxy-products", json={**base, "name": "Test IPv6", "price": 800, "ip_version": "ipv6"})
     assert v6.status_code == 201, v6.text
-    # switching the cheap IPv6 product to IPv4 is refused
-    assert admin_client.patch(f"/api/admin/proxy-products/{v6.json()['id']}", json={"ip_version": "ipv4"}).status_code == 422
+    # lowering an existing product under the floor is refused
+    assert admin_client.patch(f"/api/admin/proxy-products/{v6.json()['id']}", json={"price": 500}).status_code == 422
     items = client.get("/api/proxies", params={"ip_version": "ipv6"}).json()["items"]
     assert [i["name"] for i in items] == ["Test IPv6"]

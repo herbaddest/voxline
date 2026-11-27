@@ -8,7 +8,7 @@ from models.transaction import Transaction
 from models.user import User
 from models.wallet import WalletTransaction
 from schemas.common import Page
-from models.credit_pack import CreditPack
+from models.credit_pack import CreditPack, valid_pack_credits
 from schemas.wallet import CreditPackOut, TransactionOut, WalletEntryOut, WalletOut
 from services import pricing
 from services.wallet_service import get_or_create_wallet
@@ -32,6 +32,8 @@ def packs(db: Session = Depends(get_db)):
                       .order_by(CreditPack.sort_order, CreditPack.credits)).all()
     out = []
     for p in rows:
+        if not valid_pack_credits(p.credits):   # never offer less than $5 or odd amounts
+            continue
         q = pricing.topup_quote(p.credits, rate)
         out.append(CreditPackOut(id=p.id, credits=p.credits, label=p.label, price_kes=q.price_kes, fee_amount=q.fee_amount,
                                  total=q.total, fx_rate=float(rate.usd_kes)))
