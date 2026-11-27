@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { Suspense, use, type ReactNode } from "react";
 import { NumberCheckout } from "@/components/checkout/number-checkout";
 import { PaymentPanel } from "@/components/checkout/payment-panel";
@@ -88,10 +87,7 @@ function ProductCheckout({ type, id }: { type: ProductType; id: string }) {
 
   return (
     <Container className="max-w-4xl py-8">
-      <Link href={src.back} className="text-[13px] text-muted hover:text-ink">
-        ← Back to {src.backLabel}
-      </Link>
-      <div className="mt-3">
+      <div>
         <PageHeader title="Checkout" description="Review your order. You pay with credits (1 credit = $1); the KES amount is for reference." />
       </div>
       <div className="grid gap-6 md:grid-cols-[1fr_320px]">

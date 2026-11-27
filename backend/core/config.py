@@ -36,6 +36,15 @@ class Settings(BaseSettings):
     # Starting USD→KES rate, used only until an admin saves one in Admin → Pricing (stored in the DB).
     USD_KES_RATE: str = "129.90"
 
+    # "Sign in with Google" (OAuth client from Google Cloud Console → APIs & Services → Credentials).
+    # Authorised redirect URI: <site address>/api/auth/google/callback. The button is hidden until both are set.
+    GOOGLE_CLIENT_ID: str = ""
+    GOOGLE_CLIENT_SECRET: str = ""
+
+    @property
+    def google_enabled(self) -> bool:
+        return bool(self.GOOGLE_CLIENT_ID.strip() and self.GOOGLE_CLIENT_SECRET.strip())
+
     PAYSTACK_SECRET_KEY: str = ""
     PAYSTACK_PUBLIC_KEY: str = ""
     PAYSTACK_BASE_URL: str = "https://api.paystack.co"

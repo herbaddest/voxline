@@ -2,11 +2,13 @@
 
 import Link from "next/link";
 import { useState } from "react";
+import { PasswordChecklist, PasswordInput } from "@/components/password-input";
 import { RequireAuth } from "@/components/require-auth";
 import { Badge, Button, Container, Dl, EmptyState, ErrorText, Field, Input, Loading, Notice, PageHeader, Panel, PanelHeader, cx } from "@/components/ui";
 import { api, ApiError } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { date, relative } from "@/lib/format";
+import { passwordOk } from "@/lib/password";
 import { useApi } from "@/lib/use-api";
 import type { Notification, Page, User } from "@/lib/types";
 
@@ -45,18 +47,26 @@ function Profile() {
 }
 
 function PasswordForm() {
+  const { user, refresh } = useAuth();
+  const hasPassword = user!.has_password !== false;
   const [form, setForm] = useState({ current_password: "", new_password: "" });
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
 
   async function save(e: React.FormEvent) {
     e.preventDefault();
-    setBusy(true);
     setMsg(null);
+    if (!passwordOk(form.new_password)) {
+      setMsg({ ok: false, text: "The new password doesn't meet all the rules yet." });
+      return;
+    }
+    setBusy(true);
     try {
-      const r = await api<{ detail: string }>("/api/account/password", { method: "POST", body: form });
-      setMsg({ ok: true, text: r.detail });
+      const body = hasPassword ? form : { new_password: form.new_password };
+      const r = await api<{ detail: string }>("/api/account/password", { method: "POST", body });
+      setMsg({ ok: true, text: hasPassword ? r.detail : "Password set. You can now also sign in with your email and password." });
       setForm({ current_password: "", new_password: "" });
+      await refresh();
     } catch (err) {
       setMsg({ ok: false, text: err instanceof ApiError ? err.message : "Could not update password" });
     } finally {
@@ -66,12 +76,24 @@ function PasswordForm() {
 
   return (
     <Panel padded={false}>
-      <PanelHeader title="Password" />
+      <PanelHeader
+        title="Password"
+        description={hasPassword ? undefined : "You sign in with Google. Set a password if you also want to sign in with your email."}
+      />
       <form onSubmit={save} className="space-y-4 p-5">
-        <Field label="Current password"><Input type="password" required autoComplete="current-password" value={form.current_password} onChange={(e) => setForm({ ...form, current_password: e.target.value })} /></Field>
-        <Field label="New password" hint="At least 8 characters, with letters and numbers."><Input type="password" required minLength={8} autoComplete="new-password" value={form.new_password} onChange={(e) => setForm({ ...form, new_password: e.target.value })} /></Field>
+        {hasPassword && (
+          <Field label="Current password">
+            <PasswordInput required autoComplete="current-password" value={form.current_password} onChange={(e) => setForm({ ...form, current_password: e.target.value })} />
+          </Field>
+        )}
+        <div>
+          <Field label={hasPassword ? "New password" : "Password"}>
+            <PasswordInput required autoComplete="new-password" value={form.new_password} onChange={(e) => { setForm({ ...form, new_password: e.target.value }); if (msg && !msg.ok) setMsg(null); }} />
+          </Field>
+          <PasswordChecklist password={form.new_password} />
+        </div>
         {msg && (msg.ok ? <Notice tone="ok">{msg.text}</Notice> : <ErrorText>{msg.text}</ErrorText>)}
-        <Button type="submit" variant="secondary" loading={busy}>Update password</Button>
+        <Button type="submit" variant="secondary" loading={busy}>{hasPassword ? "Update password" : "Set password"}</Button>
       </form>
     </Panel>
   );
@@ -105,7 +127,7 @@ function Notifications() {
 }
 
 function AccountView() {
-  const { user, logout } = useAuth();
+  const { user } = useAuth();
   const [busy, setBusy] = useState(false);
   return (
     <Container className="py-8">
@@ -117,10 +139,9 @@ function AccountView() {
         </div>
         <div className="space-y-6">
           <Panel>
-            <Dl items={[["Account type", user!.role === "admin" ? <Badge key="r" tone="accent">Administrator</Badge> : "Customer"], ["Member since", date(user!.created_at)], ["Last sign-in", relative(user!.last_login_at)]]} />
+            <Dl items={[["Account type", user!.role === "admin" ? <Badge key="r" tone="accent">Administrator</Badge> : "Customer"], ["Google sign-in", user!.google_linked ? <Badge key="g" tone="ok">Connected</Badge> : "Not connected"], ["Member since", date(user!.created_at)], ["Last sign-in", relative(user!.last_login_at)]]} />
             <div className="mt-4 flex flex-wrap gap-2 border-t border-line pt-4">
-              <Button variant="secondary" size="sm" onClick={logout}>Sign out</Button>
-              <Button variant="ghost" size="sm" loading={busy} onClick={async () => { setBusy(true); await api("/api/auth/logout-all", { method: "POST" }); window.location.href = "/login"; }}>
+              <Button variant="secondary" size="sm" loading={busy} onClick={async () => { setBusy(true); await api("/api/auth/logout-all", { method: "POST" }); window.location.href = "/login"; }}>
                 Sign out everywhere
               </Button>
             </div>

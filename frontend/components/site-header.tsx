@@ -8,7 +8,7 @@ import { useAuth } from "@/lib/auth";
 import { credits } from "@/lib/format";
 import type { Wallet } from "@/lib/types";
 import { Logo } from "./logo";
-import { ButtonLink, Container, cx } from "./ui";
+import { Button, ButtonLink, Container, cx } from "./ui";
 
 const SERVICES = [
   { href: "/numbers", label: "Numbers" },
@@ -32,7 +32,7 @@ function isActive(pathname: string, href: string) {
 
 export function SiteHeader() {
   const pathname = usePathname();
-  const { user, loading } = useAuth();
+  const { user, loading, logout } = useAuth();
   const [open, setOpen] = useState(false);
 
   useEffect(() => setOpen(false), [pathname]);
@@ -85,7 +85,23 @@ export function SiteHeader() {
               {balance === null ? "—" : credits(balance)} <span className="text-muted">credits</span>
             </Link>
           )}
+          {user && (
+            <Button variant="ghost" size="sm" onClick={logout}>
+              Sign out
+            </Button>
+          )}
         </div>
+        {/* Phones: the two sign-in buttons stay visible next to the menu instead of being hidden inside it. */}
+        {showAuthButtons && (
+          <div className="ml-auto flex items-center gap-1.5 md:hidden">
+            <ButtonLink href="/login" variant="ghost" size="sm" className="px-2">
+              Sign in
+            </ButtonLink>
+            <ButtonLink href="/register" size="sm" className="px-2.5">
+              Sign up
+            </ButtonLink>
+          </div>
+        )}
         {user && (
           <Link href="/wallet" className="ml-auto text-[13px] tabular md:hidden">
             {balance === null ? "—" : credits(balance)} <span className="text-muted">credits</span>
@@ -108,15 +124,10 @@ export function SiteHeader() {
                 {n.label}
               </Link>
             ))}
-            {showAuthButtons && (
-              <div className="mt-2 flex gap-2 border-t border-line pt-3">
-                <ButtonLink href="/login" variant="secondary" size="sm" className="flex-1">
-                  Sign in
-                </ButtonLink>
-                <ButtonLink href="/register" size="sm" className="flex-1">
-                  Create account
-                </ButtonLink>
-              </div>
+            {user && (
+              <button onClick={logout} className="mt-2 rounded border-t border-line px-2 pt-3 pb-2.5 text-left text-sm text-ink">
+                Sign out
+              </button>
             )}
           </Container>
         </nav>

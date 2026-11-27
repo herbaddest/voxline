@@ -14,7 +14,7 @@ def test_register_login_logout(client):
     assert client.get("/api/auth/me").json()["email"] == "ann@example.com"
     client.post("/api/auth/logout")
     assert client.get("/api/auth/me").status_code == 401
-    r = client.post("/api/auth/login", json={"email": "ANN@example.com", "password": "secret123"})
+    r = client.post("/api/auth/login", json={"email": "ANN@example.com", "password": "secret@123"})
     assert r.status_code == 200
     assert client.get("/api/auth/me").status_code == 200
     assert client.post("/api/auth/login", json={"email": "ann@example.com", "password": "wrong999"}).status_code == 401
@@ -22,7 +22,7 @@ def test_register_login_logout(client):
 
 def test_duplicate_and_weak_password(client):
     register(client)
-    assert client.post("/api/auth/register", json={"email": "ann@example.com", "password": "secret123", "full_name": "X Y"}).status_code == 409
+    assert client.post("/api/auth/register", json={"email": "ann@example.com", "password": "secret@123", "full_name": "X Y"}).status_code == 409
     assert client.post("/api/auth/register", json={"email": "b@example.com", "password": "short", "full_name": "B B"}).status_code == 422
 
 
@@ -40,7 +40,7 @@ def test_bearer_token_auth(client):
 
 def test_password_change_invalidates_old_tokens(client):
     token = register(client)["access_token"]
-    r = client.post("/api/account/password", json={"current_password": "secret123", "new_password": "newpass456"})
+    r = client.post("/api/account/password", json={"current_password": "secret@123", "new_password": "newpass#456"})
     assert r.status_code == 200
     other = _client()
     assert other.get("/api/auth/me", headers={"Authorization": f"Bearer {token}"}).status_code == 401

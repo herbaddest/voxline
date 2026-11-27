@@ -100,10 +100,7 @@ export function NumberCheckout({ slug }: { slug: string }) {
 
   return (
     <Container className="max-w-4xl py-8">
-      <Link href={`/numbers/${slug}`} className="text-[13px] text-muted hover:text-ink">
-        ← Back to {svc.name} countries
-      </Link>
-      <div className="mt-3">
+      <div>
         <PageHeader title="Checkout" description="Choose how you want to use the number. You pay with credits and get the number straight away." />
       </div>
       <div className="grid gap-6 md:grid-cols-[1fr_320px]">

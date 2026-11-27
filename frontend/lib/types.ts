@@ -49,6 +49,9 @@ export interface User {
   is_active: boolean;
   created_at: string;
   last_login_at: string | null;
+  /** False for accounts created with Google that have not set a password yet. */
+  has_password?: boolean;
+  google_linked?: boolean;
 }
 
 export interface Page<T> {

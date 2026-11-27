@@ -64,8 +64,7 @@ function ProxyDetail({ id }: { id: string }) {
 
   return (
     <Container className="max-w-4xl py-8">
-      <Link href="/my-services?tab=proxies" className="text-[13px] text-muted hover:text-ink">← My Proxies</Link>
-      <div className="mt-3 mb-6 flex flex-wrap items-center gap-2">
+      <div className="mb-6 flex flex-wrap items-center gap-2">
         <h1 className="text-xl font-semibold">{p.product_name}</h1>
         <ServiceStatusBadge status={p.service_status} />
       </div>

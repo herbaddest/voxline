@@ -66,8 +66,7 @@ function OrderDetail({ reference }: { reference: string }) {
 
   return (
     <Container className="max-w-4xl py-8">
-      <Link href="/progress" className="text-[13px] text-muted hover:text-ink">← All orders</Link>
-      <div className="mt-3 mb-6 flex flex-wrap items-center gap-2">
+      <div className="mb-6 flex flex-wrap items-center gap-2">
         <h1 className="text-xl font-semibold">Order {o.reference}</h1>
         <ServiceTypeBadge type={o.service_type} />
         <OrderStatusBadge status={o.status} />

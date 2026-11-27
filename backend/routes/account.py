@@ -32,9 +32,10 @@ def update_account(data: AccountUpdateIn, user: User = Depends(get_current_user)
 
 @router.post("/password", response_model=Message)
 def change_password(data: PasswordChangeIn, response: Response, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
-    if not verify_password(data.current_password, user.password_hash):
+    if user.has_password and not verify_password(data.current_password or "", user.password_hash):
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Current password is incorrect")
     user.password_hash = hash_password(data.new_password)
+    user.has_password = True
     user.token_version += 1  # signs out other sessions
     db.commit()
     response.set_cookie(settings.COOKIE_NAME, create_access_token(user.id, user.token_version), httponly=True,

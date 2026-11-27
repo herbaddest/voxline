@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
+import { BackBar } from "@/components/back-button";
 import { LogoFull } from "@/components/logo";
 import { RequireAuth } from "@/components/require-auth";
 import { Container, cx } from "@/components/ui";
@@ -76,7 +77,10 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   return (
     <RequireAuth admin>
       <AdminHeader />
-      <main className="flex-1 pb-12">{children}</main>
+      <main className="flex-1 pb-12">
+        <BackBar />
+        {children}
+      </main>
     </RequireAuth>
   );
 }

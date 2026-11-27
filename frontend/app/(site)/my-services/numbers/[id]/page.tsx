@@ -155,8 +155,7 @@ function NumberDetail({ id }: { id: string }) {
 
   return (
     <Container className="max-w-4xl py-8">
-      <Link href="/my-services?tab=numbers" className="text-[13px] text-muted hover:text-ink">← My Services</Link>
-      <div className="mt-3 mb-6 flex flex-wrap items-center gap-2">
+      <div className="mb-6 flex flex-wrap items-center gap-2">
         <IsoTag iso={num.country.iso_code} />
         <h1 className="font-mono text-xl font-semibold tabular">{prettyNumber(num.number, num.country.dial_code)}</h1>
         <NumberStatusBadge status={num.status} />

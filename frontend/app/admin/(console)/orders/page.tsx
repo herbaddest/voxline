@@ -2,6 +2,7 @@
 
 import { useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
+import { PasswordInput } from "@/components/password-input";
 import { Modal } from "@/components/modal";
 import { OrderStatusBadge, PaymentStatusBadge, ServiceStatusBadge, ServiceTypeBadge, Timeline } from "@/components/status";
 import { Badge, Button, Container, Dl, EmptyState, ErrorText, Field, Input, Loading, Notice, PageHeader, Pagination, Panel, Select, Table, Td, Textarea, Th, cx } from "@/components/ui";
@@ -66,7 +67,7 @@ function Delivery({ order, onSaved }: { order: AdminOrder; onSaved: (o: AdminOrd
             <Field label="Host / IP"><Input required value={f.host} onChange={(e) => set("host", e.target.value)} autoComplete="off" /></Field>
             <Field label="Port"><Input required type="number" min="1" max="65535" value={f.port} onChange={(e) => set("port", e.target.value)} /></Field>
             <Field label={`Username${isRdp ? "" : " (if used)"}`}><Input required={isRdp} value={f.username} onChange={(e) => set("username", e.target.value)} autoComplete="off" /></Field>
-            <Field label="Password"><Input required={isRdp} type="password" value={f.password} onChange={(e) => set("password", e.target.value)} autoComplete="new-password" /></Field>
+            <Field label="Password"><PasswordInput required={isRdp} value={f.password} onChange={(e) => set("password", e.target.value)} autoComplete="new-password" /></Field>
           </div>
           <Field label="Instructions for the customer (optional, not secret)"><Textarea maxLength={500} value={f.note} onChange={(e) => set("note", e.target.value)} /></Field>
           <p className="text-xs text-muted">Stored encrypted and shown only to the customer. Admins can replace these details but cannot read them back.</p>

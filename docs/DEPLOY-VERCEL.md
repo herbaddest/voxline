@@ -99,6 +99,33 @@ In Paystack → **Settings → API Keys & Webhooks**:
 - Callback URL: `https://YOUR-PROJECT.vercel.app/wallet/callback`
 - Webhook URL: `https://YOUR-PROJECT.vercel.app/api/payments/paystack/webhook`
 
+## 8. Sign in with Google (free)
+
+The **Continue with Google** button appears on the sign-in and sign-up pages once these two settings exist.
+
+1. Go to **console.cloud.google.com** and sign in with your Google account. Create a project (top bar → **New project**, name it `Voxline`).
+2. **APIs & Services → OAuth consent screen** (called **Google Auth Platform** on newer screens) → **Get started**:
+   - App name `Voxline`, your support email, audience **External**, your contact email. Save.
+   - Under **Branding**, add your site address as the home page and `https://YOUR-PROJECT.vercel.app/privacy` as the privacy policy.
+3. **Clients** (or **Credentials → Create credentials → OAuth client ID**):
+   - Application type: **Web application**, name `Voxline`.
+   - Authorised JavaScript origins: `https://YOUR-PROJECT.vercel.app`
+   - Authorised redirect URIs: `https://YOUR-PROJECT.vercel.app/api/auth/google/callback`
+   - Create, then copy the **Client ID** and **Client secret**.
+4. **Audience** → **Publish app** (status "In production"). While it says "Testing", only the test users you list can sign in.
+   Voxline asks only for name and email, so Google doesn't need to review the app.
+5. In Vercel → **Settings → Environment Variables**, add `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`, then **Redeploy**.
+
+If you change the site address later, add the new redirect URI in Google too.
+Google sign-in with an email that already has an account signs into that account. New emails get a new account with a wallet.
+Customers who joined with Google can set a password later in **Account**.
+
+| Error | Fix |
+|---|---|
+| `redirect_uri_mismatch` on Google's page | The redirect URI in Google must match the site address exactly, including `https://` and with no trailing `/`. |
+| "Access blocked: app not available" | Publish the app (step 4). |
+| Back on the sign-in page with "Google sign-in didn't work" | The client secret is wrong or was reset. Copy it again into Vercel and redeploy. |
+
 ## Updating
 
 Push to `main` and Vercel deploys automatically. New database migrations apply on the next cron call, within 2 minutes.

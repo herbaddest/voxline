@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Price } from "@/components/price";
-import { ButtonLink, Container } from "@/components/ui";
+import { Container } from "@/components/ui";
 import { hasValidSession, serverGet } from "@/lib/server-api";
 import type { NumberServiceSummary, Page, ProxyProduct, RDPPlan } from "@/lib/types";
 
@@ -72,10 +72,6 @@ export default async function LandingPage() {
           Buy credits once, pay for what you need with them, and follow each order until it is ready. Prices are in USD credits; Paystack
           charges credit packs in Kenyan Shillings.
         </p>
-        <div className="mt-6 flex flex-wrap gap-2">
-          <ButtonLink href="/register">Create an account</ButtonLink>
-          <ButtonLink href="/login" variant="secondary">Sign in</ButtonLink>
-        </div>
       </section>
 
       <section className="mt-10 grid gap-px overflow-hidden rounded-md border border-line bg-line md:grid-cols-3" aria-label="Services">

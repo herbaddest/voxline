@@ -109,7 +109,7 @@ def client():
     return _client()
 
 
-def register(c: TestClient, email="ann@example.com", password="secret123", name="Ann Wanjiru"):
+def register(c: TestClient, email="ann@example.com", password="secret@123", name="Ann Wanjiru"):
     r = c.post("/api/auth/register", json={"email": email, "password": password, "full_name": name})
     assert r.status_code == 201, r.text
     return r.json()

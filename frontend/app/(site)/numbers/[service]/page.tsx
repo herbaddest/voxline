@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { use, useMemo, useState } from "react";
 import { Price } from "@/components/price";
 import { ButtonLink, Container, EmptyState, ErrorText, Input, Loading, PageHeader, Panel, Table, Td, Th } from "@/components/ui";
@@ -43,15 +42,14 @@ export default function ServiceCountriesPage({ params }: { params: Promise<{ ser
 
   return (
     <Container className="py-8">
-      <Link href="/numbers" className="text-[13px] text-muted hover:text-ink">← All services</Link>
       {loading && <Loading />}
       {error && (
-        <div className="mt-4">
+        <div>
           <ErrorText>{error.status === 404 ? "This service is not offered." : error.message}</ErrorText>
         </div>
       )}
       {svc && (
-        <div className="mt-3">
+        <div>
           <PageHeader
             title={`${svc.name} numbers`}
             description={

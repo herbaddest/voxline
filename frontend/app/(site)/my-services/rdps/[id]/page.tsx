@@ -18,8 +18,7 @@ function RDPDetail({ id }: { id: string }) {
 
   return (
     <Container className="max-w-4xl py-8">
-      <Link href="/my-services?tab=rdps" className="text-[13px] text-muted hover:text-ink">← My RDPs</Link>
-      <div className="mt-3 mb-6 flex flex-wrap items-center gap-2">
+      <div className="mb-6 flex flex-wrap items-center gap-2">
         <IsoTag iso={r.country_iso} />
         <h1 className="text-xl font-semibold">{r.plan_name}</h1>
         <ServiceStatusBadge status={r.service_status} />

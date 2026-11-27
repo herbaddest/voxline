@@ -3,7 +3,9 @@
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
+import { BackButton } from "@/components/back-button";
 import { LogoFull } from "@/components/logo";
+import { PasswordInput } from "@/components/password-input";
 import { Button, ErrorText, Field, Input, Loading, Notice, Panel } from "@/components/ui";
 import { api, ApiError } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
@@ -48,8 +50,9 @@ function AdminLogin() {
   if (loading || user?.role === "admin") return <Loading />;
 
   return (
-    <div className="mx-auto w-full max-w-sm px-4 py-16">
-      <div className="mb-6 flex flex-col items-center text-center">
+    <div className="mx-auto w-full max-w-sm px-4 pt-6 pb-16">
+      <BackButton fallback="/" />
+      <div className="mt-6 mb-6 flex flex-col items-center text-center">
         <LogoFull height={28} />
         <h1 className="mt-5 text-lg font-semibold">Admin console</h1>
         <p className="mt-1 text-[13px] text-muted">Sign in with an administrator account.</p>
@@ -71,16 +74,13 @@ function AdminLogin() {
               <Input required type="email" autoComplete="username" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} />
             </Field>
             <Field label="Password">
-              <Input required type="password" autoComplete="current-password" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} />
+              <PasswordInput required autoComplete="current-password" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} />
             </Field>
             <ErrorText>{error}</ErrorText>
             <Button type="submit" className="w-full" loading={busy}>Sign in</Button>
           </form>
         </Panel>
       )}
-      <p className="mt-4 text-center text-[13px] text-muted">
-        <Link href="/" className="hover:text-ink">← Back to Voxline</Link>
-      </p>
     </div>
   );
 }
