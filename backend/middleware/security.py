@@ -27,6 +27,10 @@ class SecurityMiddleware(BaseHTTPMiddleware):
         self._hits: dict[tuple[str, str], deque] = defaultdict(deque)
 
     def _client_ip(self, request: Request) -> str:
+        # Behind Cloudflare the visitor's address is in CF-Connecting-IP (the API itself is never exposed directly).
+        cf = request.headers.get("cf-connecting-ip")
+        if cf:
+            return cf.strip()
         fwd = request.headers.get("x-forwarded-for")
         if fwd:
             return fwd.split(",")[0].strip()
