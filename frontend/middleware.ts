@@ -16,4 +16,5 @@ export function middleware(req: NextRequest) {
   return NextResponse.next();
 }
 
-export const config = { matcher: ["/((?!api|_next|favicon.ico).*)"] };
+// Node.js runtime, not Edge: Vercel Services (one project for the site and the API) does not support Edge functions.
+export const config = { runtime: "nodejs", matcher: ["/((?!api|_next|favicon.ico).*)"] };
