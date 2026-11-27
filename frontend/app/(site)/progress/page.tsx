@@ -5,7 +5,7 @@ import { useState } from "react";
 import { Price } from "@/components/price";
 import { RequireAuth } from "@/components/require-auth";
 import { OrderStatusBadge, PaymentStatusBadge, ProgressSteps, ServiceTypeBadge } from "@/components/status";
-import { ButtonLink, Container, EmptyState, ErrorText, IsoTag, Loading, PageHeader, Pagination, Panel, Select, cx } from "@/components/ui";
+import { ButtonLink, Container, EmptyState, ErrorText, Loading, PageHeader, Pagination, Panel, Select, cx } from "@/components/ui";
 import { qs } from "@/lib/api";
 import { date, relative } from "@/lib/format";
 import { useApi } from "@/lib/use-api";
@@ -88,7 +88,6 @@ function ProgressList() {
                         <PaymentStatusBadge status={o.payment_status} />
                       </div>
                       <div className="mt-1.5 flex items-center gap-2">
-                        <IsoTag iso={o.country_iso} />
                         <span className={`font-medium ${labelClass(o.service_type)}`}>{o.item_label}</span>
                         <span className="text-[13px] text-muted">· {o.item_detail ? `${o.item_detail} · ` : ""}{o.country}</span>
                       </div>

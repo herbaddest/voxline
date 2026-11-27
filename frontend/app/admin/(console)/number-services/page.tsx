@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { Modal } from "@/components/modal";
-import { Badge, Button, Checkbox, Container, EmptyState, ErrorText, Field, Input, IsoTag, Loading, Notice, PageHeader, Panel, Select, Table, Td, Th } from "@/components/ui";
+import { Badge, Button, Checkbox, Container, EmptyState, ErrorText, Field, Input, IsoCode, Loading, Notice, PageHeader, Panel, Select, Table, Td, Th } from "@/components/ui";
 import { api, ApiError } from "@/lib/api";
 import { usd } from "@/lib/format";
 import { useApi } from "@/lib/use-api";
@@ -182,7 +182,7 @@ function PriceMatrix({ service, countries, onChange }: { service: AdminNumberSer
               <tbody>
                 {service.overrides.map((o) => (
                   <tr key={o.id}>
-                    <Td><span className="flex items-center gap-2 whitespace-nowrap"><IsoTag iso={o.country?.iso_code} />{o.country?.name}</span></Td>
+                    <Td><span className="flex items-center gap-2 whitespace-nowrap"><IsoCode iso={o.country?.iso_code} />{o.country?.name}</span></Td>
                     {o.is_active ? (
                       <>
                         <Td>{cents(o.activation_price, service.default?.activation_price)}</Td>

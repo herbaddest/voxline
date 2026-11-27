@@ -6,7 +6,7 @@ import { NumberCheckout } from "@/components/checkout/number-checkout";
 import { PaymentPanel } from "@/components/checkout/payment-panel";
 import { RequireAuth } from "@/components/require-auth";
 import { ServiceTypeBadge } from "@/components/status";
-import { ButtonLink, Container, Dl, ErrorText, IsoTag, Loading, Notice, PageHeader, Panel } from "@/components/ui";
+import { ButtonLink, Container, Dl, ErrorText, Loading, Notice, PageHeader, Panel } from "@/components/ui";
 import { AUTH_LABEL, IP_TYPE_LABEL, IP_VERSION_LABEL, IPV6_NOTE, PROTOCOL_LABEL, ROTATION_LABEL, duration, gb } from "@/lib/format";
 import { useApi } from "@/lib/use-api";
 import type { ProxyProduct, Quote, RDPPlan } from "@/lib/types";
@@ -101,7 +101,6 @@ function ProductCheckout({ type, id }: { type: ProductType; id: string }) {
             <ServiceTypeBadge type={type} />
           </div>
           <div className="mt-3 flex items-center gap-2">
-            <IsoTag iso={it.country.iso_code} />
             {s.title}
           </div>
           <div className="mt-4">
@@ -132,7 +131,7 @@ function ProductCheckout({ type, id }: { type: ProductType; id: string }) {
 export default function CheckoutPage({ params }: { params: Promise<{ type: string; id: string }> }) {
   const { type, id } = use(params);
   if (type === "number" && /^[a-z0-9-]{2,40}$/.test(id)) {
-    // Numbers are bought by service: /checkout/number/<service-slug>?country=KE&mode=…
+    // Numbers are bought by service: /checkout/number/<service-slug>?country=GB&mode=…
     return (
       <RequireAuth>
         <Suspense fallback={<Loading />}>

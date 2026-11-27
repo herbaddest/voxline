@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { Availability, CountryFilter, ResultsPanel, Spec, useFilters } from "@/components/catalog/browser";
-import { Badge, Container, IsoTag, Loading, Notice, PageHeader, Select, cx } from "@/components/ui";
+import { Badge, Container, Loading, Notice, PageHeader, Select, cx } from "@/components/ui";
 import { qs } from "@/lib/api";
 import { AUTH_LABEL, IP_TYPE_LABEL, IP_VERSION_LABEL, IPV6_NOTE, PROTOCOL_LABEL, ROTATION_LABEL, duration, gb } from "@/lib/format";
 import { useApi } from "@/lib/use-api";
@@ -24,12 +24,11 @@ function ProxyRow({ p }: { p: ProxyProduct }) {
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
-              <IsoTag iso={p.country.iso_code} />
               <span className="font-medium">{p.name}</span>
               <Badge tone="accent">{PROTOCOL_LABEL[p.protocol]}</Badge>
               <Badge tone={p.ip_version === "ipv6" ? "warn" : "neutral"}>{IP_VERSION_LABEL[p.ip_version]}</Badge>
             </div>
-            <p className="mt-0.5 text-[13px] text-muted">{[p.city, p.country.name].filter(Boolean).join(", ")}{p.description && ` · ${p.description}`}</p>
+            {(p.city || p.description) && <p className="mt-0.5 text-[13px] text-muted">{[p.city, p.description].filter(Boolean).join(" · ")}</p>}
             {p.ip_version === "ipv6" && <p className="mt-0.5 text-xs text-warn">Only for sites that support IPv6. Not Google search or YouTube.</p>}
           </div>
           <div className="text-right">

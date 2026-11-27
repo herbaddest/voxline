@@ -5,7 +5,7 @@ import { use, useState } from "react";
 import { RequireAuth } from "@/components/require-auth";
 import { CredentialReveal, SecretRow } from "@/components/services/credentials";
 import { ServiceStatusBadge } from "@/components/status";
-import { Button, Container, Dl, ErrorText, IsoTag, Loading, Notice, Panel, PanelHeader, Textarea } from "@/components/ui";
+import { Button, Container, Dl, ErrorText, Loading, Notice, Panel, PanelHeader, Textarea } from "@/components/ui";
 import { api, ApiError } from "@/lib/api";
 import { AUTH_LABEL, IP_TYPE_LABEL, IP_VERSION_LABEL, IPV6_NOTE, PROTOCOL_LABEL, ROTATION_LABEL, date, dateTime, duration, gb } from "@/lib/format";
 import { useApi } from "@/lib/use-api";
@@ -66,7 +66,6 @@ function ProxyDetail({ id }: { id: string }) {
     <Container className="max-w-4xl py-8">
       <Link href="/my-services?tab=proxies" className="text-[13px] text-muted hover:text-ink">← My Proxies</Link>
       <div className="mt-3 mb-6 flex flex-wrap items-center gap-2">
-        <IsoTag iso={p.country_iso} />
         <h1 className="text-xl font-semibold">{p.product_name}</h1>
         <ServiceStatusBadge status={p.service_status} />
       </div>

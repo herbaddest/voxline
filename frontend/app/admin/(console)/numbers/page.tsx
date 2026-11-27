@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { Modal } from "@/components/modal";
 import { ConnectionBadge, NumberStatusBadge } from "@/components/status";
-import { Badge, Button, Checkbox, Container, EmptyState, ErrorText, Field, Input, IsoTag, Loading, PageHeader, Pagination, Panel, Select, Table, Td, Textarea, Th } from "@/components/ui";
+import { Badge, Button, Checkbox, Container, EmptyState, ErrorText, Field, Input, IsoCode, Loading, PageHeader, Pagination, Panel, Select, Table, Td, Textarea, Th } from "@/components/ui";
 import { api, ApiError, qs } from "@/lib/api";
 import { CONNECTION_LABEL, NUMBER_TYPE_LABEL } from "@/lib/format";
 import { useApi } from "@/lib/use-api";
@@ -160,7 +160,7 @@ export default function AdminNumbersPage() {
                 {list.data.items.map((n) => (
                   <tr key={n.id}>
                     <Td className="font-mono text-[13px] whitespace-nowrap">{n.number}</Td>
-                    <Td><span className="flex items-center gap-2 whitespace-nowrap"><IsoTag iso={n.country.iso_code} />{n.country.name}</span></Td>
+                    <Td><span className="flex items-center gap-2 whitespace-nowrap"><IsoCode iso={n.country.iso_code} />{n.country.name}</span></Td>
                     <Td className="text-[13px]">{NUMBER_TYPE_LABEL[n.number_type]}<span className="block text-xs text-muted">{[n.sms_capable && "SMS", n.voice_capable && "Voice"].filter(Boolean).join(" · ")}</span></Td>
                     <Td><div className="flex flex-col items-start gap-1"><NumberStatusBadge status={n.status} />{n.status === "assigned" && <ConnectionBadge status={n.connection_status} />}</div></Td>
                     <Td className="text-[13px] text-muted">{n.owner_email || "—"}</Td>

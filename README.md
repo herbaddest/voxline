@@ -184,6 +184,8 @@ python -m scripts.seed   # renames seeded proxies (no city names) and raises see
 cd ../frontend && npm run build
 ```
 
+**Catalogue countries (migration `f6a2c8e01b37`).** Kenya, Nigeria, Ghana, South Africa, Uganda, Tanzania and Rwanda are switched off. An inactive country hides its numbers, proxies and RDPs from customers, but past orders and active services stay untouched. The migration also marks the seeded proxies and RDP plans in those countries `inactive`. After it, `python -m scripts.seed` adds Australia and China with UK, Australian and Chinese lines, UK/USA/Australia/China proxies and UK/USA/Australia RDP plans. Seeded proxies get renamed to the full-country style ("USA ISP Static", "UK IPv6 Datacenter"). To bring a country back, switch it on in Admin → Countries. On customer pages a country is always written out (USA, UK, Australia …); the admin console keeps the ISO code.
+
 Tell customers before upgrading that balances will be shown in dollars from now on.
 
 ### Upgrading to v6 (number services)
@@ -217,7 +219,7 @@ cd ../frontend && npm install && npm run build
 
 ## Seeded inventory
 
-`python -m scripts.seed` adds 12 countries, 24 sample number lines, 8 number services with prices (General use and seven apps), 15 proxy products (4 of them IPv6) and 8 RDP plans. Every seeded row is marked `is_seeded=true`, carries an internal note, and shows a **Seeded** badge in the admin tables. **Seeded numbers are not real lines, and no upstream proxies or servers sit behind the seeded proxy and RDP listings.** Before launch:
+`python -m scripts.seed` adds 7 countries (United Kingdom, United States, Canada, Germany, Netherlands, Australia, China), 29 sample number lines, 8 number services with prices (General use and seven apps), 16 proxy products (5 of them IPv6) and 9 RDP plans. Proxy names start with the country written out (USA, UK, Australia, China …). Every seeded row is marked `is_seeded=true`, carries an internal note, and shows a **Seeded** badge in the admin tables. **Seeded numbers are not real lines, and no upstream proxies or servers sit behind the seeded proxy and RDP listings.** Before launch:
 
 ```bash
 python -m scripts.seed --purge   # deletes seeded numbers, number services, proxy products and RDP plans that have no orders

@@ -229,11 +229,36 @@ export function Td({ children, className }: { children?: ReactNode; className?: 
   return <td className={cx("border-b border-line px-4 py-3 align-middle", className)}>{children}</td>;
 }
 
-export function IsoTag({ iso }: { iso: string | null | undefined }) {
+// Admin console only: the raw ISO code next to a country name.
+export function IsoCode({ iso }: { iso: string | null | undefined }) {
   if (!iso) return null;
   return (
     <span className="inline-flex h-5 min-w-7 items-center justify-center rounded-sm border border-line bg-subtle px-1 font-mono text-[11px] font-medium text-muted">
       {iso}
+    </span>
+  );
+}
+
+// Customer pages: countries are always written out (USA, UK, Australia …), never as bare ISO codes.
+const COUNTRY_SHORT: Record<string, string> = { US: "USA", GB: "UK", AE: "UAE" };
+let regionNames: Intl.DisplayNames | null = null;
+export function countryLabel(iso: string | null | undefined): string {
+  if (!iso) return "";
+  const code = iso.toUpperCase();
+  if (COUNTRY_SHORT[code]) return COUNTRY_SHORT[code];
+  try {
+    regionNames ??= new Intl.DisplayNames(["en"], { type: "region" });
+    return regionNames.of(code) ?? code;
+  } catch {
+    return code;
+  }
+}
+
+export function IsoTag({ iso }: { iso: string | null | undefined }) {
+  if (!iso) return null;
+  return (
+    <span className="inline-flex h-5 items-center whitespace-nowrap rounded-sm border border-line bg-subtle px-1.5 text-[11px] font-medium text-muted">
+      {countryLabel(iso)}
     </span>
   );
 }

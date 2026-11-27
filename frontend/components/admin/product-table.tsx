@@ -4,7 +4,7 @@ import { ListedPrice } from "@/components/price";
 import { useState, type ReactNode } from "react";
 import { Modal } from "@/components/modal";
 import { ProductStatusBadge } from "@/components/status";
-import { Badge, Button, Container, EmptyState, ErrorText, Input, IsoTag, Loading, PageHeader, Pagination, Panel, Select, Table, Td, Th } from "@/components/ui";
+import { Badge, Button, Container, EmptyState, ErrorText, Input, IsoCode, Loading, PageHeader, Pagination, Panel, Select, Table, Td, Th } from "@/components/ui";
 import { api, ApiError, qs } from "@/lib/api";
 import { PRODUCT_STATUS_LABEL, duration } from "@/lib/format";
 import { useApi } from "@/lib/use-api";
@@ -76,7 +76,7 @@ export function ProductAdmin<T extends Row>({
                 {list.data.items.map((row) => (
                   <tr key={row.id}>
                     <Td className="font-medium">{row.name}</Td>
-                    <Td><span className="flex items-center gap-2 whitespace-nowrap"><IsoTag iso={row.country.iso_code} />{row.country.name}</span></Td>
+                    <Td><span className="flex items-center gap-2 whitespace-nowrap"><IsoCode iso={row.country.iso_code} />{row.country.name}</span></Td>
                     <Td className="text-[13px]">{renderSpecs(row)}</Td>
                     <Td className="whitespace-nowrap"><ListedPrice p={row} /><span className="block text-right text-[11px] text-muted">{duration(row.duration_days)}</span></Td>
                     <Td className={`text-right tabular ${row.stock === 0 ? "text-bad" : ""}`}>{row.stock ?? "∞"}</Td>

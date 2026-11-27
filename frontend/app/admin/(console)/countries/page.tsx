@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Badge, Button, Container, ErrorText, Field, Input, IsoTag, Loading, PageHeader, Panel, PanelHeader, Table, Td, Th } from "@/components/ui";
+import { Badge, Button, Container, ErrorText, Field, Input, IsoCode, Loading, PageHeader, Panel, PanelHeader, Table, Td, Th } from "@/components/ui";
 import { api, ApiError } from "@/lib/api";
 import { useApi } from "@/lib/use-api";
 import type { Country } from "@/lib/types";
@@ -53,7 +53,7 @@ export default function AdminCountriesPage() {
               <tbody>
                 {list.data?.map((c) => (
                   <tr key={c.id}>
-                    <Td><span className="flex items-center gap-2"><IsoTag iso={c.iso_code} />{c.name}</span></Td>
+                    <Td><span className="flex items-center gap-2"><IsoCode iso={c.iso_code} />{c.name}</span></Td>
                     <Td className="font-mono text-[13px]">{c.dial_code}</Td>
                     <Td className="text-right tabular">{c.available_count}</Td>
                     <Td>{c.is_active ? <Badge tone="ok">Active</Badge> : <Badge>Inactive</Badge>}</Td>

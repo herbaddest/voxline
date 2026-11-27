@@ -5,7 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense } from "react";
 import { RequireAuth } from "@/components/require-auth";
 import { NumberStatusBadge, ServiceStatusBadge } from "@/components/status";
-import { ButtonLink, Container, EmptyState, ErrorText, IsoTag, Loading, PageHeader, Panel, Table, Td, Th, cx } from "@/components/ui";
+import { ButtonLink, Container, EmptyState, ErrorText, Loading, PageHeader, Panel, Table, Td, Th, cx } from "@/components/ui";
 import { OS_FAMILY_LABEL, PROTOCOL_LABEL, IP_TYPE_LABEL, IP_VERSION_LABEL, credits, date, prettyNumber, MODE_LABEL, DELIVERY_LABEL, dateTime } from "@/lib/format";
 import { useApi } from "@/lib/use-api";
 import type { MyNumber, MyProxy, MyRDP } from "@/lib/types";
@@ -51,7 +51,7 @@ function NumbersTab() {
               {n.number_service ?? "—"}
               <span className="block text-xs text-muted">{n.number_mode ? MODE_LABEL[n.number_mode] : "Rental"}{n.delivery_method ? ` · ${DELIVERY_LABEL[n.delivery_method]}` : ""}</span>
             </Td>
-            <Td><span className="flex items-center gap-2 whitespace-nowrap"><IsoTag iso={n.country.iso_code} />{n.country.name}</span></Td>
+            <Td><span className="flex items-center gap-2 whitespace-nowrap">{n.country.name}</span></Td>
             <Td><Paid usd={n.paid_usd} kes={n.paid_amount} /></Td>
             <Td className="whitespace-nowrap">{n.number_mode === "activation" ? dateTime(n.expires_at) : n.expires_at ? date(n.expires_at) : "No expiry"}</Td>
             <Td><div className="flex flex-wrap gap-1.5"><NumberStatusBadge status={n.status} /></div></Td>
@@ -75,7 +75,7 @@ function ProxiesTab() {
         {data.map((p) => (
           <tr key={p.id}>
             <Td><span className="font-medium">{p.product_name}</span><span className="block font-mono text-xs text-muted">{p.order_reference}</span></Td>
-            <Td><span className="flex items-center gap-2 whitespace-nowrap"><IsoTag iso={p.country_iso} />{p.city || p.country_name}</span></Td>
+            <Td className="whitespace-nowrap">{p.country_name}</Td>
             <Td className="text-[13px] whitespace-nowrap">{PROTOCOL_LABEL[p.protocol]}<span className="block text-xs text-muted">{IP_TYPE_LABEL[p.ip_type]} · {IP_VERSION_LABEL[p.ip_version]}</span></Td>
             <Td><Paid usd={p.paid_usd} kes={p.paid_amount} /></Td>
             <Td className="whitespace-nowrap"><Expires at={p.expires_at} /></Td>
@@ -100,7 +100,7 @@ function RDPsTab() {
         {data.map((r) => (
           <tr key={r.id}>
             <Td><span className="font-medium">{r.plan_name}</span><span className="block font-mono text-xs text-muted">{r.order_reference}</span></Td>
-            <Td><span className="flex items-center gap-2 whitespace-nowrap"><IsoTag iso={r.country_iso} />{r.location || r.country_name}</span></Td>
+            <Td><span className="flex items-center gap-2 whitespace-nowrap">{r.location || r.country_name}</span></Td>
             <Td className="text-[13px] whitespace-nowrap">{OS_FAMILY_LABEL[r.os_family]} · {r.cpu_cores} vCPU · {r.ram_gb} GB<span className="block text-xs text-muted">{r.os_name}</span></Td>
             <Td><Paid usd={r.paid_usd} kes={r.paid_amount} /></Td>
             <Td className="whitespace-nowrap"><Expires at={r.expires_at} /></Td>

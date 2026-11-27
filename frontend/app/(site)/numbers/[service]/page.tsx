@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { use, useMemo, useState } from "react";
 import { Price } from "@/components/price";
-import { ButtonLink, Container, EmptyState, ErrorText, Input, IsoTag, Loading, PageHeader, Panel, Table, Td, Th } from "@/components/ui";
+import { ButtonLink, Container, EmptyState, ErrorText, Input, Loading, PageHeader, Panel, Table, Td, Th } from "@/components/ui";
 import { useApi } from "@/lib/use-api";
 import type { CountryOffer, Money, NumberServiceDetail } from "@/lib/types";
 
@@ -90,7 +90,6 @@ export default function ServiceCountriesPage({ params }: { params: Promise<{ ser
                           <tr key={o.country.iso_code}>
                             <Td>
                               <span className="flex items-center gap-2">
-                                <IsoTag iso={o.country.iso_code} />
                                 {o.country.name}
                                 <span className="text-xs text-muted">{o.country.dial_code}</span>
                               </span>
@@ -118,7 +117,6 @@ export default function ServiceCountriesPage({ params }: { params: Promise<{ ser
                     const from = cheapest(o);
                     return (
                       <li key={o.country.iso_code} className="flex items-center gap-3 px-4 py-3">
-                        <IsoTag iso={o.country.iso_code} />
                         <span className="min-w-0 flex-1">
                           <span className="block truncate text-sm">{o.country.name}</span>
                           <Stock o={o} />

@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { Availability, CountryFilter, ResultsPanel, useFilters } from "@/components/catalog/browser";
-import { Badge, Container, IsoTag, Loading, PageHeader, Select, cx } from "@/components/ui";
+import { Badge, Container, Loading, PageHeader, Select, cx } from "@/components/ui";
 import { qs } from "@/lib/api";
 import { OS_FAMILY_LABEL, duration, gb } from "@/lib/format";
 import { useApi } from "@/lib/use-api";
@@ -27,7 +27,6 @@ function PlanCard({ p }: { p: RDPPlan }) {
           <Badge tone="accent">{OS_FAMILY_LABEL[p.os_family]}</Badge>
         </div>
         <p className="mt-0.5 flex items-center gap-1.5 text-[13px] text-muted">
-          <IsoTag iso={p.country.iso_code} />
           <span className="truncate">{[p.location, p.country.name].filter(Boolean).join(", ")}</span>
         </p>
       </div>
