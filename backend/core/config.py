@@ -1,6 +1,7 @@
+import os
 from functools import lru_cache
 
-from pydantic import field_validator
+from pydantic import field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -14,6 +15,11 @@ class Settings(BaseSettings):
     # Connection pool per process. Keep it small on hosted poolers (Supabase free allows few clients).
     DB_POOL_SIZE: int = 5
     DB_MAX_OVERFLOW: int = 10
+    # Serverless hosts (Vercel): no connection pool and no prepared statements (works with Supabase's
+    # transaction pooler), and no background housekeeping loop. Switched on automatically on Vercel.
+    SERVERLESS: bool = False
+    # Secret for GET /api/internal/cron (first-start setup, migrations and housekeeping from an external scheduler)
+    CRON_SECRET: str = ""
 
     SECRET_KEY: str = "dev-insecure-secret-change-me"
     JWT_ALGORITHM: str = "HS256"
@@ -70,6 +76,30 @@ class Settings(BaseSettings):
                 if v.startswith(prefix):
                     return "postgresql+psycopg://" + v[len(prefix):]
         return v
+
+    @model_validator(mode="after")
+    def vercel_defaults(self):
+        """On Vercel, fill in what the platform already knows unless it was set explicitly."""
+        if not os.environ.get("VERCEL"):
+            return self
+        given = self.model_fields_set
+        if "SERVERLESS" not in given:
+            self.SERVERLESS = True
+        if "HOUSEKEEPING_INTERVAL_SECONDS" not in given:
+            self.HOUSEKEEPING_INTERVAL_SECONDS = 0
+        if os.environ.get("VERCEL_ENV") in ("production", "preview"):
+            if "ENVIRONMENT" not in given:
+                self.ENVIRONMENT = "production"
+            if "COOKIE_SECURE" not in given:
+                self.COOKIE_SECURE = True
+        host = os.environ.get("VERCEL_PROJECT_PRODUCTION_URL", "").strip().rstrip("/")
+        if host:
+            site = host if host.startswith("http") else f"https://{host}"
+            if "FRONTEND_URL" not in given:
+                self.FRONTEND_URL = site
+            if "CORS_ORIGINS" not in given:
+                self.CORS_ORIGINS = site
+        return self
 
     @field_validator("COOKIE_DOMAIN", mode="before")
     @classmethod

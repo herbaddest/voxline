@@ -1,0 +1,10 @@
+# Not needed in Vercel deployments
+backend/tests
+backend/.venv
+**/__pycache__
+**/*.pyc
+**/.pytest_cache
+frontend/node_modules
+frontend/.next
+**/*.tsbuildinfo
+deploy

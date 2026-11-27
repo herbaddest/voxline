@@ -1,6 +1,7 @@
 import "server-only";
 
-const BACKEND_URL = process.env.BACKEND_URL || "http://127.0.0.1:8000";
+// Self-hosted: http://127.0.0.1:8000 (or the Docker service). On Vercel the service binding injects the API's base URL.
+const BACKEND_URL = (process.env.BACKEND_URL || "http://127.0.0.1:8000").replace(/\/+$/, "");
 
 /** Server-component fetch straight to FastAPI. Returns null on failure so pages can degrade gracefully. */
 export async function serverGet<T>(path: string): Promise<T | null> {

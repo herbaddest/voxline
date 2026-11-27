@@ -339,6 +339,8 @@ cd frontend && npm run typecheck && npm run build
 
 ## Production
 
+**Free hosting (Vercel + Supabase, $0):** follow [`docs/DEPLOY-VERCEL.md`](docs/DEPLOY-VERCEL.md). It's one Vercel project with `vercel.json` services (Next.js + FastAPI), set up by `/api/internal/cron`, which cron-job.org calls every 2 minutes. Vercel's Hobby plan is for non-commercial use only.
+
 **Free hosting (Render + Supabase, $0):** follow [`docs/DEPLOY-RENDER.md`](docs/DEPLOY-RENDER.md). It runs as one free web service, uses `render.yaml`, and sets itself up on first start.
 
 **Hosting with Docker and Cloudflare:** follow [`docs/DEPLOY.md`](docs/DEPLOY.md). It covers one VPS with `deploy/docker-compose.yml` (PostgreSQL, API, website, Cloudflare Tunnel), a domain on Cloudflare, Paystack URLs, backups and updates. The notes below are for running without Docker.
