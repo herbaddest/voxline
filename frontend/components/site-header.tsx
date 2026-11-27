@@ -45,6 +45,9 @@ export function SiteHeader() {
     return () => { live = false; };
   }, [user, pathname]);
   const NAV = user ? ACCOUNT_NAV : PUBLIC_NAV;
+  // The sign-in / sign-up pages have their own tabs; don't repeat those buttons in the header there.
+  const onAuthPage = pathname === "/login" || pathname === "/register";
+  const showAuthButtons = !loading && !user && !onAuthPage;
 
   return (
     <header className="border-b border-line bg-panel">
@@ -67,7 +70,7 @@ export function SiteHeader() {
           </nav>
         </div>
         <div className="hidden items-center gap-2 md:flex">
-          {!loading && !user && (
+          {showAuthButtons && (
             <>
               <ButtonLink href="/login" variant="ghost" size="sm">
                 Sign in
@@ -105,7 +108,7 @@ export function SiteHeader() {
                 {n.label}
               </Link>
             ))}
-            {!loading && !user && (
+            {showAuthButtons && (
               <div className="mt-2 flex gap-2 border-t border-line pt-3">
                 <ButtonLink href="/login" variant="secondary" size="sm" className="flex-1">
                   Sign in
