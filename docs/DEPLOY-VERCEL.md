@@ -126,6 +126,33 @@ Customers who joined with Google can set a password later in **Account**.
 | "Access blocked: app not available" | Publish the app (step 4). |
 | Back on the sign-in page with "Google sign-in didn't work" | The client secret is wrong or was reset. Copy it again into Vercel and redeploy. |
 
+## 9. Google Search (SEO)
+
+The site already provides everything search engines need:
+- page titles and descriptions
+- `https://yourname.store/sitemap.xml`, which lists every public page, including each number service, automatically
+- `robots.txt`, which keeps the dashboard, wallet, checkout and admin out of results
+- canonical links, so the `vercel.app` address doesn't compete with your domain
+- link-preview images
+- structured data
+
+These all use `FRONTEND_URL`, so set it to your domain (step 3 of the domain setup) and redeploy.
+
+1. Go to **search.google.com/search-console** → **Add property** → **Domain** → `yourname.store`.
+2. Google shows a **TXT record**. Add it in your domain's DNS (same place as the A/CNAME records) and click **Verify**.
+   - Prefer the **URL prefix** method instead? Choose **HTML tag**, copy only the `content="…"` code into a Vercel variable `GOOGLE_SITE_VERIFICATION`, redeploy, and verify.
+3. **Sitemaps** → enter `sitemap.xml` → **Submit**.
+4. **URL inspection** → paste your home page address → **Request indexing**. Repeat for `/numbers`, `/proxies` and `/rdps`.
+5. Optional: **bing.com/webmasters** → **Import from Google Search Console** (this also covers DuckDuckGo and Yahoo).
+
+New sites usually appear in Google within a few days to a few weeks. **Performance** in Search Console shows the searches people find you with.
+
+| Check | Where |
+|---|---|
+| Link preview (WhatsApp, Facebook, X) | Paste your address into a chat, or use **opengraph.xyz** |
+| Structured data | **search.google.com/test/rich-results** with your home page or `/numbers/whatsapp` |
+| Speed and mobile | **pagespeed.web.dev** |
+
 ## Updating
 
 Push to `main` and Vercel deploys automatically. New database migrations apply on the next cron call, within 2 minutes.

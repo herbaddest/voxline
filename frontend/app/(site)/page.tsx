@@ -1,11 +1,33 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Price } from "@/components/price";
 import { Container } from "@/components/ui";
+import { JsonLd } from "@/components/json-ld";
+import { countriesPhrase } from "@/lib/seo-data";
 import { hasValidSession, serverGet } from "@/lib/server-api";
+import { SITE_DESCRIPTION, SITE_NAME, absolute, pageMeta } from "@/lib/site";
 import type { NumberServiceSummary, Page, ProxyProduct, RDPPlan } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
+
+export const metadata: Metadata = pageMeta({
+  title: `${SITE_NAME}: Virtual Numbers, Proxies & RDP Servers`,
+  description: SITE_DESCRIPTION,
+  path: "/",
+  absoluteTitle: true,
+});
+
+/** Common questions: shown on the page and given to search engines as FAQ structured data. */
+function faqs(countries: string): [string, string][] {
+  return [
+    ["What is a virtual number used for?", "A virtual number receives verification codes by SMS or voice call, so you can sign up for apps like WhatsApp or Telegram without using your own SIM card. Pick a service and a country and a number is assigned straight away."],
+    ["What happens if no code arrives?", "A one-time activation holds the number for a short window. If no code arrives, your credits are returned automatically. You can also cancel and get a refund while you wait."],
+    ["How do I pay?", "Buy a credit pack from $5 through Paystack with card, M-Pesa or bank. 1 credit is worth $1 and credits are added as soon as the payment is confirmed. You then pay for numbers, proxies and RDP servers with credits."],
+    ["Which countries are available?", countries ? `Numbers are currently available in ${countries}. Proxies and RDP servers are listed by country on their pages.` : "Numbers, proxies and RDP servers are listed by country on their pages."],
+    ["How do I get my proxy or RDP server?", "After you order, follow each step on the Progress page. When it is ready, the login details appear in your account, encrypted and visible only to you."],
+  ];
+}
 
 const STEPS = [
   ["Create an account and buy credits", "Credits are sold in packs through Paystack (card, M-Pesa, bank). 1 credit = $1, added only after the payment is verified."],
@@ -31,11 +53,13 @@ export default async function LandingPage() {
   // Signed-in customers get their dashboard instead of the public introduction.
   if (await hasValidSession()) redirect("/dashboard");
 
-  const [numbers, proxies, rdps] = await Promise.all([
+  const [numbers, proxies, rdps, numberCountries] = await Promise.all([
     serverGet<NumberServiceSummary[]>("/api/number-services"),
     serverGet<Page<ProxyProduct>>("/api/proxies?in_stock=true&sort=price_asc&page_size=1"),
     serverGet<Page<RDPPlan>>("/api/rdps?in_stock=true&sort=price_asc&page_size=1"),
+    countriesPhrase("/api/countries?with_stock=true"),
   ]);
+  const faq = faqs(numberCountries);
 
   const services: { href: string; title: string; body: string; points: string[]; cta: string; data: Summary }[] = [
     {
@@ -66,6 +90,17 @@ export default async function LandingPage() {
 
   return (
     <Container className="py-10 sm:py-14">
+      <JsonLd
+        data={[
+          { "@context": "https://schema.org", "@type": "Organization", name: SITE_NAME, url: absolute("/"), logo: absolute("/apple-icon.png") },
+          { "@context": "https://schema.org", "@type": "WebSite", name: SITE_NAME, url: absolute("/") },
+          {
+            "@context": "https://schema.org",
+            "@type": "FAQPage",
+            mainEntity: faq.map(([q, a]) => ({ "@type": "Question", name: q, acceptedAnswer: { "@type": "Answer", text: a } })),
+          },
+        ]}
+      />
       <section className="max-w-2xl">
         <h1 className="text-2xl font-semibold tracking-tight sm:text-[28px]">Virtual numbers, proxies and RDP servers.</h1>
         <p className="mt-3 text-[15px] leading-relaxed text-muted">
@@ -115,6 +150,21 @@ export default async function LandingPage() {
             </li>
           ))}
         </ol>
+      </section>
+
+      <section className="mt-10" aria-labelledby="faq-heading">
+        <h2 id="faq-heading" className="mb-3 text-[15px] font-semibold">Common questions</h2>
+        <div className="divide-y divide-line overflow-hidden rounded-md border border-line bg-panel">
+          {faq.map(([q, a]) => (
+            <details key={q} className="group px-5 py-3.5">
+              <summary className="flex cursor-pointer list-none items-center justify-between gap-4 font-medium [&::-webkit-details-marker]:hidden">
+                {q}
+                <span aria-hidden className="text-muted transition-transform group-open:rotate-45">+</span>
+              </summary>
+              <p className="mt-2 text-[13px] leading-relaxed text-muted">{a}</p>
+            </details>
+          ))}
+        </div>
       </section>
     </Container>
   );

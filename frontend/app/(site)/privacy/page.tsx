@@ -1,6 +1,12 @@
+import type { Metadata } from "next";
+import { pageMeta } from "@/lib/site";
 import { ProsePage } from "@/components/prose-page";
 
-export const metadata = { title: "Privacy Policy" };
+export const metadata: Metadata = pageMeta({
+  title: "Privacy Policy",
+  description: "How Voxline collects, uses and protects your personal data, payment details and service credentials.",
+  path: "/privacy",
+});
 
 export default function PrivacyPage() {
   return (

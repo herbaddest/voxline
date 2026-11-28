@@ -1,7 +1,13 @@
+import type { Metadata } from "next";
+import { pageMeta } from "@/lib/site";
 import Link from "next/link";
 import { ProsePage } from "@/components/prose-page";
 
-export const metadata = { title: "Support" };
+export const metadata: Metadata = pageMeta({
+  title: "Support",
+  description: "Help with Voxline orders, credits, numbers, proxies and RDP servers: how refunds work, missing codes and how to contact us.",
+  path: "/support",
+});
 
 export default function SupportPage() {
   return (

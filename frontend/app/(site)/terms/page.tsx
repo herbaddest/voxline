@@ -1,6 +1,12 @@
+import type { Metadata } from "next";
+import { pageMeta } from "@/lib/site";
 import { ProsePage } from "@/components/prose-page";
 
-export const metadata = { title: "Terms of Service" };
+export const metadata: Metadata = pageMeta({
+  title: "Terms of Service",
+  description: "The terms for using Voxline: accounts, prepaid credits, refunds and acceptable use of virtual numbers, proxies and RDP servers.",
+  path: "/terms",
+});
 
 export default function TermsPage() {
   return (
