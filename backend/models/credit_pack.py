@@ -16,8 +16,8 @@ def valid_pack_credits(credits: int) -> bool:
 class CreditPack(TimestampMixin, Base):
     """A top-up option. Customers buy credits in packs; 1 credit = 1 US dollar.
 
-    Paystack charges the KES equivalent at the rate (plus any checkout fee) that is current when the
-    top-up starts; the transaction stores that rate. Packs are managed in Admin → Pricing.
+    M-Pesa (through Palpluss) charges the KES equivalent at the rate that is current when the top-up starts,
+    plus any checkout fee, rounded up to whole shillings; the transaction stores that rate. Packs are managed in Admin → Pricing.
     """
 
     __tablename__ = "credit_packs"

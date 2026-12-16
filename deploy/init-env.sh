@@ -14,5 +14,5 @@ sed -e "s#^FRONTEND_URL=.*#FRONTEND_URL=https://${DOMAIN}#" \
     .env.example > .env
 chmod 600 .env
 echo "Created deploy/.env for https://${DOMAIN}"
-echo "Now paste TUNNEL_TOKEN (and Paystack keys when ready):  nano deploy/.env"
+echo "Now paste TUNNEL_TOKEN (and Palpluss keys when ready):  nano deploy/.env"
 echo "Back up CREDENTIALS_ENCRYPTION_KEY somewhere safe (password manager)."

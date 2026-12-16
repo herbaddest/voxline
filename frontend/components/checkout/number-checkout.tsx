@@ -101,7 +101,7 @@ export function NumberCheckout({ slug }: { slug: string }) {
   return (
     <Container className="max-w-4xl py-8">
       <div>
-        <PageHeader title="Checkout" description="Choose how you want to use the number. You pay with credits and get the number straight away." />
+        <PageHeader title="Checkout" description="Choose how you want to use the number. Pay with credits or M-Pesa and get the number straight away." />
       </div>
       <div className="grid gap-6 md:grid-cols-[1fr_320px]">
         <div className="space-y-4">

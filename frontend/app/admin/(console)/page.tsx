@@ -63,8 +63,10 @@ export default function AdminOverview() {
             ))}
           </div>
           <div className="mb-6 grid gap-3 md:grid-cols-3">
-            <Notice tone={s.paystack_configured ? "ok" : "warn"} title={`Paystack: ${s.paystack_configured ? "configured" : "not configured"}`}>
-              {s.paystack_configured ? "Deposits are enabled and verified server-side." : "Set PAYSTACK_SECRET_KEY on the backend to enable deposits. Users see a clear notice until then."}
+            <Notice tone={s.payments_configured ? "ok" : "warn"} title={`M-Pesa (Palpluss): ${s.payments_configured ? "configured" : "not configured"}`}>
+              {s.payments_configured
+                ? "M-Pesa payments are on. Every payment is verified with Palpluss before credits are added."
+                : "Set PALPLUSS_API_KEY (and PALPLUSS_CHANNEL_ID, PALPLUSS_WEBHOOK_SECRET) on the backend to take M-Pesa payments. Customers see a clear notice until then."}
             </Notice>
             <Notice tone={s.telecom_provider === "none" ? "neutral" : "ok"} title={`Telecom provider: ${s.telecom_provider === "none" ? "none connected" : s.telecom_provider}`}>
               {s.telecom_provider === "none" ? "Numbers are provisioned manually. SMS and calls stay disabled for customers until a provider adapter is connected." : "Provider adapter active."}

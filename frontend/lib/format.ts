@@ -30,9 +30,19 @@ export function amount(minor: number, currency: string): string {
   return currency === "USD" ? credits(minor) : kes(minor);
 }
 
-/** "KES 500.00" — the settlement currency (what Paystack charges for credit packs). */
+/** "KES 500.00" — the settlement currency (what customers pay by M-Pesa). */
 export function kes(minor: number): string {
   return `KES ${(minor / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+}
+
+/** "KES 650" — an exact M-Pesa charge (always whole shillings); keeps cents if a value ever has them. */
+export function kesExact(minor: number): string {
+  return minor % 100 === 0 ? `KES ${(minor / 100).toLocaleString("en-US")}` : kes(minor);
+}
+
+/** How a payment was made, for people. */
+export function gatewayLabel(gateway: string): string {
+  return gateway === "palpluss" ? "M-Pesa" : gateway === "paystack" ? "Paystack" : gateway;
 }
 
 /** Exchange rate as shown to people: "1 USD = KES 129.90". */
@@ -87,7 +97,8 @@ export const TX_STATUS_LABEL: Record<TransactionStatus, string> = {
   pending: "Pending",
   success: "Successful",
   failed: "Failed",
-  abandoned: "Abandoned",
+  cancelled: "Cancelled",
+  abandoned: "Expired",
 };
 
 export const NUMBER_STATUS_LABEL: Record<NumberStatus, string> = {

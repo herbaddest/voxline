@@ -36,7 +36,7 @@ def packs(db: Session = Depends(get_db)):
             continue
         q = pricing.topup_quote(p.credits, rate)
         out.append(CreditPackOut(id=p.id, credits=p.credits, label=p.label, price_kes=q.price_kes, fee_amount=q.fee_amount,
-                                 total=q.total, fx_rate=float(rate.usd_kes)))
+                                 rounding=q.rounding, total=q.total, fx_rate=float(rate.usd_kes)))
     return out
 
 

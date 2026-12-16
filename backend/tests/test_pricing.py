@@ -1,4 +1,4 @@
-"""Dual-currency pricing: central conversion, admin-managed rate, frozen order snapshots, Paystack order payments."""
+"""Dual-currency pricing: central conversion, admin-managed rate, frozen order snapshots, M-Pesa (Palpluss) top-ups."""
 from decimal import Decimal
 
 import pytest
@@ -47,9 +47,9 @@ def test_catalogue_shows_both_currencies_and_sorts_by_value(client, usd_proxy):
     assert (usd["price"], usd["currency"], usd["price_usd"], usd["price_kes"]) == (385, "USD", 385, 50012)
 
 
-def test_order_freezes_rate_and_admin_rate_change_applies_to_new_orders(user_client, admin_client, paystack, usd_proxy):
+def test_order_freezes_rate_and_admin_rate_change_applies_to_new_orders(user_client, admin_client, palpluss, usd_proxy):
     usd_id, kes_id = usd_proxy
-    credit_wallet(user_client, paystack, 20)
+    credit_wallet(user_client, palpluss, 20)
     q = user_client.get("/api/orders/quote", params={"service_type": "proxy", "item_id": usd_id}).json()
     assert (q["price_usd"], q["price_kes"], q["fee_amount"], q["total"], q["currency"]) == (385, 50012, 0, 385, "USD")
 
@@ -96,20 +96,20 @@ def test_admin_can_price_products_in_usd(admin_client):
     assert bad.status_code == 422
 
 
-def test_topup_stores_rate_and_fee(user_client, admin_client, paystack):
+def test_topup_stores_rate_and_fee(user_client, admin_client, palpluss):
     admin_client.post("/api/admin/pricing", json={"usd_kes_rate": "130.00", "fee_percent": "1", "fee_fixed": 1000})
-    ref = credit_wallet(user_client, paystack, 10)
+    ref = credit_wallet(user_client, palpluss, 10)
     tx = user_client.get("/api/wallet/transactions").json()["items"][0]
     # $10 → KES 1,300.00 + 1% (13.00) + KES 10.00 fixed
     assert (tx["amount"], tx["fee_amount"], tx["amount_usd"], tx["fx_rate"]) == (130000 + 1300 + 1000, 2300, 1000, 130.0)
-    assert paystack.transactions[ref]["amount"] == 132300
+    assert palpluss.by_ref(ref)["amount"] == 1323          # whole shillings sent to M-Pesa
     assert user_client.get("/api/wallet").json()["balance"] == 1000      # the fee never reduces credits
 
 
-def test_legacy_kes_order_refunds_in_credits_at_its_own_rate(user_client, admin_client, paystack, usd_proxy):
+def test_legacy_kes_order_refunds_in_credits_at_its_own_rate(user_client, admin_client, palpluss, usd_proxy):
     """Orders placed before credits were charged in KES; refunding them converts at the order's stored rate."""
     usd_id, _ = usd_proxy
-    credit_wallet(user_client, paystack, 10)
+    credit_wallet(user_client, palpluss, 10)
     o = user_client.post("/api/orders", json={"service_type": "proxy", "item_id": usd_id}).json()
     db = SessionLocal()
     order = db.query(Order).filter_by(reference=o["reference"]).one()

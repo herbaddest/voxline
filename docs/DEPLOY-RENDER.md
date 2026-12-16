@@ -37,7 +37,7 @@ You don't create any tables yourself; Voxline does that on its first start. It a
 3. Fill in the values:
    - `DATABASE_URL`: the Supabase URI from step 2
    - `ADMIN_EMAIL` and `ADMIN_PASSWORD`: your admin login (at least 8 characters)
-   - `PAYSTACK_SECRET_KEY` and `PAYSTACK_PUBLIC_KEY`: leave empty for now
+   - `PALPLUSS_API_KEY`, `PALPLUSS_CHANNEL_ID` and `PALPLUSS_WEBHOOK_SECRET`: leave empty for now (M-Pesa stays off until step 5)
 4. Click **Apply**. The first build takes about 5–10 minutes. The log should end with
    `Created admin …` and `Ready`.
 5. Open the URL Render shows. The admin console is at `/admin/login`.
@@ -62,13 +62,20 @@ Then add the same environment variables, plus `SECRET_KEY` (any long random stri
 This keeps the site awake, so visitors don't wait and activation refunds run on time. It uses about 744 of Render's 750 free hours a month,
 so **don't create a second free Render service** in the same account.
 
-## 5. Paystack (when ready)
+## 5. M-Pesa payments (Palpluss, when ready)
 
-In Render → your service → **Environment**, add `PAYSTACK_SECRET_KEY` and `PAYSTACK_PUBLIC_KEY`, then save; Render redeploys.
-In Paystack → **Settings → API Keys & Webhooks**:
+In the [Palpluss console](https://console.palpluss.com): finish KYC, create an **M-Pesa payment channel** (Payment Channels) and note its ID, create an **API key**, and top up the **service wallet** (each M-Pesa prompt costs a small fee from it, even if the customer cancels).
+Under **Webhook signing**, add `YOUR-SITE.onrender.com (or your own domain)` (the exact host — the callback must not be redirected) and copy the `whsec_…` secret.
 
-- Callback URL: `https://YOUR-SITE.onrender.com/wallet/callback`
-- Webhook URL: `https://YOUR-SITE.onrender.com/api/payments/paystack/webhook`
+In Render → your service → **Environment**, set these, then save (Render redeploys):
+
+- `PALPLUSS_API_KEY` = `pp_live_…`
+- `PALPLUSS_CHANNEL_ID` = the channel ID
+- `PALPLUSS_WEBHOOK_SECRET` = `whsec_…`
+- optional `PALPLUSS_CALLBACK_URL` (default `https://YOUR-SITE.onrender.com/api/payments/palpluss/webhook`)
+
+Voxline sends that callback URL with every payment; nothing else needs setting in Palpluss. Admin → Dashboard should show **M-Pesa (Palpluss): configured**.
+Try it first with a `pp_test_…` key (no channel needed; the number `0700000002` simulates a cancel, any normal number a success). In production a test-mode success adds no credits unless `PALPLUSS_ALLOW_TEST_MODE=true`, so switch to the live key, then pay for the $5 pack (KES 650) once with a real M-Pesa number.
 
 ## Updating
 

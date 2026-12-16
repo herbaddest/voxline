@@ -32,7 +32,7 @@ class Settings(BaseSettings):
     CORS_ORIGINS: str = "http://localhost:3000"
     PUBLIC_API_URL: str = ""  # public base URL that reaches /api (defaults to FRONTEND_URL, which proxies /api)
 
-    CURRENCY: str = "KES"  # settlement currency: wallets, order charges and Paystack payments
+    CURRENCY: str = "KES"  # settlement currency: what customers pay by M-Pesa (through Palpluss)
     # Starting USD→KES rate, used only until an admin saves one in Admin → Pricing (stored in the DB).
     USD_KES_RATE: str = "129.90"
 
@@ -45,9 +45,22 @@ class Settings(BaseSettings):
     def google_enabled(self) -> bool:
         return bool(self.GOOGLE_CLIENT_ID.strip() and self.GOOGLE_CLIENT_SECRET.strip())
 
-    PAYSTACK_SECRET_KEY: str = ""
-    PAYSTACK_PUBLIC_KEY: str = ""
-    PAYSTACK_BASE_URL: str = "https://api.paystack.co"
+    # M-Pesa payments through Palpluss (https://docs.palpluss.com). Server-side only — never sent to the browser.
+    # API key from console.palpluss.com → API Keys (pp_live_… or pp_test_… for simulated money).
+    PALPLUSS_API_KEY: str = ""
+    PALPLUSS_BASE_URL: str = "https://api.palpluss.com/v1"
+    # Payment channel (Paybill/Till) UUID from console → Payment Channels. Empty = the account's default channel.
+    # A live key needs a channel; test keys don't.
+    PALPLUSS_CHANNEL_ID: str = ""
+    # whsec_… signing secret from console → Webhooks → Add domain (the host of the callback URL below).
+    # When set, callbacks without a valid signature are rejected. Every callback is re-checked with the API anyway.
+    PALPLUSS_WEBHOOK_SECRET: str = ""
+    # Public HTTPS URL Palpluss POSTs results to. Default: <PUBLIC_API_URL or FRONTEND_URL>/api/payments/palpluss/webhook
+    PALPLUSS_CALLBACK_URL: str = ""
+    # Simulated (test-key) payments never add credits in production unless this is true (for a supervised trial).
+    PALPLUSS_ALLOW_TEST_MODE: bool = False
+    # Largest single M-Pesa STK charge in whole KES (Safaricom's per-transaction limit is 150,000).
+    PALPLUSS_MAX_STK_KES: int = 150_000
     MIN_DEPOSIT: int = 100
     MAX_DEPOSIT: int = 500_000
 
@@ -124,8 +137,13 @@ class Settings(BaseSettings):
         return (self.PUBLIC_API_URL or self.FRONTEND_URL).rstrip("/")
 
     @property
-    def paystack_configured(self) -> bool:
-        return bool(self.PAYSTACK_SECRET_KEY.strip())
+    def palpluss_configured(self) -> bool:
+        return bool(self.PALPLUSS_API_KEY.strip())
+
+    @property
+    def palpluss_callback_url(self) -> str:
+        return (self.PALPLUSS_CALLBACK_URL.strip()
+                or f"{self.public_api_base}/api/payments/palpluss/webhook")
 
     @property
     def is_production(self) -> bool:

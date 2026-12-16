@@ -32,8 +32,10 @@ services:
         value: "129.90"
       - key: MIN_PROXY_USD
         value: "8.00"
-      # Add when ready (Paystack → Settings → API Keys & Webhooks)
-      - key: PAYSTACK_SECRET_KEY
+      # Add when ready (console.palpluss.com → API Keys / Payment Channels / Webhooks)
+      - key: PALPLUSS_API_KEY
         sync: false
-      - key: PAYSTACK_PUBLIC_KEY
+      - key: PALPLUSS_CHANNEL_ID
+        sync: false
+      - key: PALPLUSS_WEBHOOK_SECRET
         sync: false

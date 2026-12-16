@@ -158,7 +158,7 @@ function ManageOrder({ initial, onChanged }: { initial: AdminOrder; onChanged: (
         ...(order.fee_amount ? [["Fees", kes(order.fee_amount)] as [string, React.ReactNode]] : []),
         ["Charged", <span key="c" className="font-medium">{amount(order.amount, order.currency)}</span>],
         ["Rate used", rateLabel(order.fx_rate)],
-        ["Paid via", order.payment_status === "unpaid" ? "—" : order.payment_method === "paystack" ? "Paystack (before credits)" : "Credits"],
+        ["Paid via", order.payment_status === "unpaid" ? "—" : order.payment_method === "mpesa" ? "M-Pesa (Palpluss)" : order.payment_method === "paystack" ? "Paystack (before credits)" : "Credits"],
         ["Payment", <PaymentStatusBadge key="p" status={order.payment_status} />],
         ["Order status", <OrderStatusBadge key="s" status={order.status} />],
         ...(order.service_status ? [["Service", <ServiceStatusBadge key="ss" status={order.service_status} />] as [string, React.ReactNode]] : []),

@@ -15,6 +15,8 @@ const nextConfig: NextConfig = {
       { source: "/my-numbers", destination: "/my-services?tab=numbers", permanent: true },
       { source: "/my-numbers/:id", destination: "/my-services/numbers/:id", permanent: true },
       { source: "/checkout/:id(\\d+)", destination: "/checkout/number/:id", permanent: true },
+      // v8.1: the Paystack return page became the payment status page (query string is kept)
+      { source: "/wallet/callback", destination: "/wallet/payment", permanent: true },
     ];
   },
   async rewrites() {

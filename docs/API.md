@@ -14,16 +14,16 @@ In development these are available at `http://localhost:8000/api/docs` and also 
 |---|---|
 | Base path | Every endpoint lives under `/api`. |
 | Currencies | Catalogue items have `price` + `currency` (`USD` or `KES`) and the derived `price_usd` / `price_kes`. Customers are charged in KES. Orders freeze `price_usd`, `price_kes`, `fee_amount`, `fx_rate` and `amount` (the KES charged). |
-| Money | Integers in **minor units** (`150000` = KES 1,500.00). The only exception is `POST /api/payments/paystack/initialize`, where `amount` is in major units, because that is what users type in. |
+| Money | Integers in **minor units** (`150000` = KES 1,500.00; credits are USD cents). M-Pesa amounts are always whole shillings (a multiple of 100). |
 | Auth (browser) | `POST /api/auth/login` sets an httpOnly `voxline_session` cookie (SameSite=Lax). Any state-changing request that relies on that cookie **must** send `X-Requested-With: voxline` (CSRF guard). |
 | Auth (API clients) | Send `Authorization: Bearer <access_token>`, using the `access_token` returned by login/register. Requests with a bearer token don't need the CSRF header. |
 | Errors | `{"detail": "message"}`. Validation errors (422) use FastAPI's list format. |
 | Pagination | List endpoints accept `page` and `page_size` and return `{items, total, page, page_size}`. |
-| Rate limits | Login: 10/min/IP. Register: 5/min/IP. Exceeding either returns HTTP 429. |
+| Rate limits | Login: 10/min/IP. Register: 5/min/IP. M-Pesa prompts (`stk/topup`, `stk/order`): 6/min. Exceeding any returns HTTP 429. |
 
 ## Status codes used
 
-`200` OK · `201` created · `400` bad request · `401` not authenticated · `402` insufficient wallet balance · `403` forbidden (wrong role, missing CSRF header, or suspended account) · `404` not found, or not yours · `409` conflict (item taken or out of stock, credentials not available yet, invalid status transition, duplicate) · `422` validation · `429` rate limited · `502` Paystack error · `503` feature not configured (Paystack keys missing, or no telecom provider).
+`200` OK · `201` created · `400` bad request · `401` not authenticated · `402` insufficient wallet balance · `403` forbidden (wrong role, missing CSRF header, or suspended account) · `404` not found, or not yours · `409` conflict (item taken or out of stock, credentials not available yet, invalid status transition, duplicate) · `422` validation · `429` rate limited (also Palpluss/M-Pesa limits, with the wait in the message) · `502` M-Pesa/Palpluss error · `503` feature not configured (Palpluss key missing, or no telecom provider), or “retry later” on the callback.
 
 ## Endpoints
 
@@ -72,7 +72,7 @@ Numbers are sold per service and country. Individual lines are not listed; `/api
 | Method | Path | Description |
 |---|---|---|
 | GET | `/api/pricing` | `{base: "USD", quote: "KES", usd_kes_rate, fee_percent, fee_fixed, updated_at, source}` |
-| GET | `/api/orders/quote` | `?service_type=&item_id=` (proxies/RDPs) or `?service_type=number&number_service=&country=&mode=&rental_days=&delivery=` (numbers) returns `{list_price, list_currency, price_usd, price_kes, fee_amount, fee_percent, fee_fixed, total, currency, fx_rate, rate_updated_at}`. `total` is the price in credits (USD cents, `currency: "USD"`); `fee_amount` is always 0 for orders and `price_kes` is a reference. |
+| GET | `/api/orders/quote` | `?service_type=&item_id=` (proxies/RDPs) or `?service_type=number&number_service=&country=&mode=&rental_days=&delivery=` (numbers) returns `{list_price, list_currency, price_usd, price_kes, fee_amount, fee_percent, fee_fixed, total, currency, fx_rate, rate_updated_at}`. `total` is the price in credits (USD cents, `currency: "USD"`); `fee_amount` is always 0 for orders and `price_kes` is a reference. Also `mpesa_fee`, `mpesa_rounding` and `mpesa_total`: the whole-shilling KES amount (cents) if the order is paid directly by M-Pesa. |
 
 ### Orders & Progress
 | Method | Path | Description |
@@ -81,7 +81,7 @@ Numbers are sold per service and country. Individual lines are not listed; `/api
 | POST | `/api/orders/{reference}/pay` | Pays a pending order with credits. Returns 402 if the balance is too low. |
 | POST | `/api/orders/{reference}/cancel` | Cancels an unpaid order and releases the reservation. Also cancels an **active number activation with no code yet**: the credits are refunded (`REF-<order>`) and the line is relisted for other services. Returns 409 once a code has arrived (detail mentions "code"), after the window, or for rentals. |
 | GET | `/api/progress` | The user's orders across all categories. Filters: `status`, `service_type`, `open_only`. |
-| GET | `/api/progress/{reference}` | One order, with the full `events` timeline. |
+| GET | `/api/progress/{reference}` | One order, with the full `events` timeline. A pending, unpaid order also has `mpesa_total` (KES cents to pay it by M-Pesa now). |
 
 **Order lifecycle**
 
@@ -120,23 +120,25 @@ All of these are scoped to the signed-in user. Another user's ID returns 404.
 | Method | Path | Description |
 |---|---|---|
 | GET | `/api/wallet` | `{balance, currency: "USD", balance_kes, updated_at}`. `balance` is credits in USD cents; `balance_kes` is a reference at today's rate. |
-| GET | `/api/wallet/packs` | Credit packs on sale: `[{id, credits, label, price_kes, fee_amount, total, fx_rate}]`. `total` is the KES Paystack will charge. |
+| GET | `/api/wallet/packs` | Credit packs on sale: `[{id, credits, label, price_kes, fee_amount, rounding, total, fx_rate}]`. `total` = `price_kes + fee_amount + rounding` is the whole-shilling KES amount M-Pesa will charge. |
 | GET | `/api/wallet/ledger` | Immutable credit and debit entries, each with a unique `reference` and its own `currency` (entries before v7 are KES). |
-| GET | `/api/wallet/transactions` | Credit pack purchases: KES `amount`, `fee_amount`, credits bought in `amount_usd`, `fx_rate`, status. |
+| GET | `/api/wallet/transactions` | Payment attempts (credit packs and direct order payments): `reference`, `gateway`, `purpose`, KES `amount`, `fee_amount`, credits in `amount_usd`, `fx_rate`, `order_reference`, `status` (`pending`/`success`/`failed`/`cancelled`/`abandoned`), `provider_status`, `gateway_response`, `phone_masked`, `mpesa_receipt`, `amount_paid`, `livemode`, `paid_at`. |
 
-### Payments (Paystack)
+### Payments (M-Pesa through Palpluss)
 | Method | Path | Description |
 |---|---|---|
-| GET | `/api/payments/config` | `{configured, currency: "KES", credit_currency: "USD", public_key}` |
-| POST | `/api/payments/paystack/initialize` | `{pack_id}`. Charges the pack's KES total (credits × rate + top-up fee) and returns `{reference, authorization_url}`. 404 for an unknown or hidden pack; 503 if `PAYSTACK_SECRET_KEY` isn't set. |
-| GET | `/api/payments/paystack/verify/{reference}` | The server checks the payment with Paystack and credits the wallet once. Only the transaction's owner can call it. |
-| POST | `/api/payments/paystack/webhook` | Paystack → Voxline. Validates the HMAC-SHA512 `x-paystack-signature` header, then **re-verifies** with Paystack before crediting. |
+| GET | `/api/payments/config` | `{gateway: "palpluss", method: "mpesa", configured, currency: "KES", credit_currency: "USD", max_amount}` (`max_amount` in KES cents). |
+| POST | `/api/payments/palpluss/stk/topup` | `{pack_id, phone}`. Sends an M-Pesa prompt for the pack's whole-shilling KES total. Returns the transaction (201, `status: "pending"`). 400 invalid phone or amount out of range · 404 unknown/hidden pack · 409 a prompt was sent < 20 s ago · 429 Palpluss/M-Pesa limit (message says how long to wait) · 502 provider error · 503 not configured. |
+| POST | `/api/payments/palpluss/stk/order` | `{order_reference, phone}`. Pays one of your `pending`, unpaid orders: its frozen KES price + today's fee, rounded up to whole shillings. 409 if the order isn't awaiting payment or its reservation has expired. Same errors as above. |
+| GET | `/api/payments/palpluss/transactions/{reference}` | Your transaction. While `pending`, the server checks Palpluss (at most every 8 s per transaction) and applies the result — this is what the page polls. 404 if not yours. |
+| POST | `/api/payments/palpluss/webhook` | Palpluss → Voxline, `transaction.updated`. With `PALPLUSS_WEBHOOK_SECRET` set, the Standard Webhooks signature (`webhook-id`, `webhook-timestamp` ±300 s, `webhook-signature: v1,<base64 HMAC-SHA256>`) is required (400 otherwise). The body is never trusted: the transaction is re-fetched from `GET /transactions/{id}`. Returns 503 (so Palpluss retries) if that check fails or the API isn't final yet. `webhook.test` → 200. |
 
 How a payment is processed safely:
-1. The transaction row is locked (`SELECT … FOR UPDATE`).
-2. Amount and currency must match what was initialised. On a mismatch, the transaction is marked failed and nothing is credited.
-3. The wallet credit uses the unique ledger reference `DEP-<reference>`, and `processed_at` is set exactly once. Repeat calls to verify or the webhook do nothing.
-4. A success message from the frontend is never trusted. The callback page only asks the backend to verify.
+1. The transaction row is locked (`SELECT … FOR UPDATE`); for an order payment, the order is locked first.
+2. Only a Palpluss `SUCCESS` with the same KES amount, currency `KES`, type `STK` and result code 0 counts (in production also `livemode: true`). Otherwise the attempt is marked failed with the reason and nothing is credited. A reused M-Pesa receipt is refused.
+3. The credit uses the unique ledger reference `DEP-<reference>` (and `PAY-<order>` for an order), `processed_at` is set once, and the Palpluss transaction ID and receipt are unique. Repeated polls, duplicate callbacks and cron checks do nothing.
+4. A success message from the browser is never trusted. The page only asks the backend, which asks Palpluss.
+5. STK requests are never retried automatically. Attempts without a final answer after 15 minutes are checked one last time and closed as `abandoned`; a later verified success still credits.
 
 ### Telecom (inactive until a provider is configured)
 | Method | Path | Description |
@@ -154,7 +156,7 @@ How a payment is processed safely:
 | POST | `/api/admin/credit-packs` | `{credits (USD cents: 500 or more, in steps of 500, i.e. $5, $10, $15 …), label?, is_active=true, sort_order=100}`. Other amounts return 422. `GET /api/wallet/packs` never lists a pack outside this rule. |
 | PATCH | `/api/admin/credit-packs/{id}` | Any of the fields above. |
 | DELETE | `/api/admin/credit-packs/{id}` | Deletes the pack, or hides it if it was ever bought. |
-| GET | `/api/admin/stats` | Platform counts (including active proxies/RDPs, listed products and `deliveries_pending`), plus Paystack, telecom and proxy/RDP provider status. |
+| GET | `/api/admin/stats` | Platform counts (including active proxies/RDPs, listed products and `deliveries_pending`), plus `payments_configured` (Palpluss), telecom and proxy/RDP provider status. |
 | POST | `/api/admin/maintenance/run` | Expires stale reservations, closes ended activations (refunding those without a code) and ends terms. Returns `{expired_reservations, closed_activations, ended_terms}`. |
 | GET / POST | `/api/admin/countries` | List or create countries. |
 | PATCH / DELETE | `/api/admin/countries/{id}` | Update or activate a country, or delete it (only if it has no numbers). |
@@ -175,7 +177,8 @@ How a payment is processed safely:
 | PUT | `/api/admin/rdp-orders/{order_id}/delivery` | `{host, port=3389, username, password, note?}`. Same as above, for RDP. |
 | PATCH | `/api/admin/proxy-orders/{order_id}/service-status` | `{service_status: "suspended" \| "active", note?}` suspends or resumes a delivered proxy. The customer is notified. |
 | PATCH | `/api/admin/rdp-orders/{order_id}/service-status` | Same as above, for RDP servers. |
-| GET | `/api/admin/transactions` | All payment transactions. |
+| GET | `/api/admin/transactions` | All payment attempts, newest first. `?q=` searches reference, email, phone, M-Pesa receipt and Palpluss ID; `?status=`. Adds `id`, `user_email`, `user_name`, full `phone`, `gateway_transaction_id`, `provider_checkout_id`, `result_code`, `processed_at`. |
+| POST | `/api/admin/transactions/{id}/check` | Asks Palpluss for the current status of a pending M-Pesa attempt and applies it (credits if verified). 409 for non-Palpluss rows. |
 | GET | `/api/admin/users` | Users, with wallet balance, active number/proxy/RDP counts and order count. |
 | PATCH | `/api/admin/users/{id}` | `{role, is_active}`. Suspending a user ends their sessions straight away. |
 | POST | `/api/admin/users/{id}/wallet-adjustment` | `{entry_type, amount (credits in USD cents), description}` records an audited ledger adjustment. |
@@ -183,4 +186,5 @@ How a payment is processed safely:
 ### System
 | Method | Path | Description |
 |---|---|---|
-| GET | `/api/health` | Checks the database connection and reports whether Paystack is configured. |
+| GET | `/api/health` | Checks the database connection and reports `payments_configured` (Palpluss key set). |
+| GET | `/api/internal/cron?key=<CRON_SECRET>` | Maintenance for an external scheduler (every 1–2 minutes; `Authorization: Bearer <CRON_SECRET>` also works): setup, housekeeping (reservations, activations, terms) and `payments` — re-checks M-Pesa attempts whose callback never arrived. Returns `{setup, housekeeping, payments}`. 401 with a wrong key; 404 when `CRON_SECRET` is unset. |

@@ -6,8 +6,10 @@ Every price shown or charged anywhere in Voxline goes through this module:
 * The active USD→KES rate and checkout fee live in `pricing_rates` (newest row wins) and are
   changed by administrators, never hard-coded in the frontend.
 * Customers hold **credits** (1 credit = 1 US dollar, stored in USD cents). Orders debit their USD
-  price from credits. Credits are bought in packs through Paystack, which charges the KES
-  equivalent at the current rate plus the checkout fee (KES is the settlement currency).
+  price from credits. Customers pay by M-Pesa (through Palpluss) in KES, the settlement currency:
+  either a credit pack or one order, at the KES equivalent plus the checkout fee. M-Pesa only
+  charges whole shillings, so that KES total is rounded **up** to the next shilling and the exact
+  figure is shown before the customer confirms (never a USD number charged as KES).
 * Orders and top-ups store the rate they used, so historical prices never move.
 
 All amounts are integers in minor units (cents). Rounding is half-up to the nearest cent.
@@ -24,7 +26,7 @@ from core.config import settings
 from models.pricing import PricingRate
 
 USD = "USD"
-SETTLEMENT = settings.CURRENCY.upper()   # "KES": what Paystack charges
+SETTLEMENT = settings.CURRENCY.upper()   # "KES": what customers pay by M-Pesa
 CREDITS = USD                            # wallets hold credits in USD cents
 SUPPORTED = (USD, SETTLEMENT)
 
@@ -120,19 +122,32 @@ def set_rate(db: Session, usd_kes: Decimal, fee_percent: Decimal, fee_fixed: int
     return row
 
 
+def whole_shillings(minor: int) -> int:
+    """Round KES cents UP to a whole shilling (M-Pesa STK Push only charges whole shillings)."""
+    return -(-minor // 100) * 100
+
+
 @dataclass(frozen=True)
 class TopUp:
     credits: int        # USD cents added to the wallet
     price_kes: int      # KES equivalent at the rate
     fee_amount: int     # KES checkout fee
-    total: int          # KES charged by Paystack
+    total: int          # KES charged by M-Pesa: price_kes + fee_amount + rounding (whole shillings)
     rate: Rate
+    rounding: int = 0   # KES cents added to reach a whole shilling (0–99)
+
+
+def mpesa_total(price_kes: int, rate: Rate) -> tuple[int, int, int]:
+    """(fee, rounding, total) for an M-Pesa charge of `price_kes` KES cents."""
+    fee = fee_for(price_kes, rate)
+    total = whole_shillings(price_kes + fee)
+    return fee, total - price_kes - fee, total
 
 
 def topup_quote(credits: int, rate: Rate) -> TopUp:
     kes = to_kes(credits, USD, rate)
-    fee = fee_for(kes, rate)
-    return TopUp(credits, kes, fee, kes + fee, rate)
+    fee, rounding, total = mpesa_total(kes, rate)
+    return TopUp(credits, kes, fee, total, rate, rounding)
 
 
 def to_credits(amount: int, currency: str, fx_rate: Decimal | float | None) -> int:

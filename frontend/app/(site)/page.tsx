@@ -23,15 +23,15 @@ function faqs(countries: string): [string, string][] {
   return [
     ["What is a virtual number used for?", "A virtual number receives verification codes by SMS or voice call, so you can sign up for apps like WhatsApp or Telegram without using your own SIM card. Pick a service and a country and a number is assigned straight away."],
     ["What happens if no code arrives?", "A one-time activation holds the number for a short window. If no code arrives, your credits are returned automatically. You can also cancel and get a refund while you wait."],
-    ["How do I pay?", "Buy a credit pack from $5 through Paystack with card, M-Pesa or bank. 1 credit is worth $1 and credits are added as soon as the payment is confirmed. You then pay for numbers, proxies and RDP servers with credits."],
+    ["How do I pay?", "With M-Pesa. Buy a credit pack from $5, or pay for a single order at checkout: you enter your M-Pesa number and confirm the prompt on your phone with your PIN. Prices are in US dollars and you see the exact amount in Kenyan Shillings before you pay. 1 credit is worth $1 and credits are added as soon as M-Pesa confirms the payment."],
     ["Which countries are available?", countries ? `Numbers are currently available in ${countries}. Proxies and RDP servers are listed by country on their pages.` : "Numbers, proxies and RDP servers are listed by country on their pages."],
     ["How do I get my proxy or RDP server?", "After you order, follow each step on the Progress page. When it is ready, the login details appear in your account, encrypted and visible only to you."],
   ];
 }
 
 const STEPS = [
-  ["Create an account and buy credits", "Credits are sold in packs through Paystack (card, M-Pesa, bank). 1 credit = $1, added only after the payment is verified."],
-  ["Choose a service", "Pick a number for WhatsApp, Telegram or general use, a proxy or an RDP plan, and pay with credits. A number is shown straight away so you can request your code."],
+  ["Create an account and buy credits", "Pay with M-Pesa: buy a credit pack or pay for one order directly. 1 credit = $1, added only after M-Pesa confirms the payment."],
+  ["Choose a service", "Pick a number for WhatsApp, Telegram or general use, a proxy or an RDP plan, and pay with credits or M-Pesa. A number is shown straight away so you can request your code."],
   ["Track it and get access", "Each order shows its progress step by step. Once it is ready, access details appear in your account, visible only to you."],
 ];
 
@@ -104,8 +104,8 @@ export default async function LandingPage() {
       <section className="max-w-2xl">
         <h1 className="text-2xl font-semibold tracking-tight sm:text-[28px]">Virtual numbers, proxies and RDP servers.</h1>
         <p className="mt-3 text-[15px] leading-relaxed text-muted">
-          Buy credits once, pay for what you need with them, and follow each order until it is ready. Prices are in USD credits; Paystack
-          charges credit packs in Kenyan Shillings.
+          Buy credits once, pay for what you need with them, and follow each order until it is ready. Prices are in USD credits; you pay by
+          M-Pesa in Kenyan Shillings.
         </p>
       </section>
 

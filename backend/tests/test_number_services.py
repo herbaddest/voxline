@@ -81,8 +81,8 @@ def test_voice_delivery_needs_a_voice_line(user_client, admin_client):
 
 
 # ---------------------------------------------------------------- activation window
-def test_activation_without_code_is_refunded_and_line_not_reused(user_client, admin_client, paystack):
-    credit_wallet(user_client, paystack, 30)
+def test_activation_without_code_is_refunded_and_line_not_reused(user_client, admin_client, palpluss):
+    credit_wallet(user_client, palpluss, 30)
     o = order_number(user_client).json()
     line = o["assigned_number"]
     active = _activate(user_client, o["reference"])
@@ -104,8 +104,8 @@ def test_activation_without_code_is_refunded_and_line_not_reused(user_client, ad
     assert gen["assigned_number"] == line
 
 
-def test_activation_with_code_completes_without_refund(user_client, admin_client, paystack):
-    credit_wallet(user_client, paystack, 10)
+def test_activation_with_code_completes_without_refund(user_client, admin_client, palpluss):
+    credit_wallet(user_client, palpluss, 10)
     o = order_number(user_client).json()
     _activate(user_client, o["reference"])
     _end_window(o["reference"])
@@ -117,8 +117,8 @@ def test_activation_with_code_completes_without_refund(user_client, admin_client
     assert admin_number(admin_client, o["assigned_number"])["status"] == "available"
 
 
-def test_customer_can_cancel_activation_before_a_code_arrives(user_client, admin_client, paystack):
-    credit_wallet(user_client, paystack, 10)
+def test_customer_can_cancel_activation_before_a_code_arrives(user_client, admin_client, palpluss):
+    credit_wallet(user_client, palpluss, 10)
     o = order_number(user_client).json()
     assert o["status"] == "active" and o["assigned_number"] and o["activation_expires_at"]
     assert user_client.get("/api/wallet").json()["balance"] == 500
@@ -133,8 +133,8 @@ def test_customer_can_cancel_activation_before_a_code_arrives(user_client, admin
     assert order_number(user_client).json()["assigned_number"] != o["assigned_number"]
 
 
-def test_activation_cannot_be_cancelled_once_a_code_arrived(user_client, paystack):
-    credit_wallet(user_client, paystack, 10)
+def test_activation_cannot_be_cancelled_once_a_code_arrived(user_client, palpluss):
+    credit_wallet(user_client, palpluss, 10)
     o = order_number(user_client).json()
     _sms(o["assigned_number"], "WhatsApp", "Your WhatsApp code: 222-333", o["reference"])
     mine = user_client.get(f"/api/my-services/numbers/{o['service_id']}").json()

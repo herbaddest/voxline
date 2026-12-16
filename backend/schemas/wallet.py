@@ -30,17 +30,22 @@ class WalletEntryOut(ORMModel):
 
 class TransactionOut(ORMModel):
     reference: str
-    gateway: str
+    gateway: str                      # "palpluss" (older rows: "paystack")
     purpose: TransactionPurpose
-    amount: int
+    amount: int                       # KES cents the customer was asked to pay (whole shillings for M-Pesa)
     currency: str
     amount_usd: int | None = None     # credits bought (USD cents)
     fee_amount: int = 0               # KES fee included in amount
-    fx_rate: float | None = None
+    fx_rate: float | None = None      # KES per USD used
     order_reference: str | None = None
     status: TransactionStatus
-    gateway_response: str | None
+    provider_status: str | None = None
+    gateway_response: str | None      # result text (safe to show)
     channel: str | None
+    phone_masked: str | None = None
+    mpesa_receipt: str | None = None
+    amount_paid: int | None = None    # KES cents confirmed by Palpluss
+    livemode: bool | None = None      # False = simulated test payment
     paid_at: datetime | None
     created_at: datetime
 
@@ -49,15 +54,21 @@ class AdminTransactionOut(TransactionOut):
     id: int
     user_id: int
     user_email: str | None = None
+    user_name: str | None = None
+    phone: str | None = None
+    gateway_transaction_id: str | None = None
+    provider_checkout_id: str | None = None
+    result_code: str | None = None
     processed_at: datetime | None
 
 
 class PaymentConfigOut(BaseModel):
-    gateway: str = "paystack"
+    gateway: str = "palpluss"
+    method: str = "mpesa"
     configured: bool
-    currency: str                  # what Paystack charges (KES)
+    currency: str                  # what M-Pesa charges (KES)
     credit_currency: str = "USD"   # 1 credit = 1 USD
-    public_key: str | None
+    max_amount: int                # largest single M-Pesa charge, KES cents
 
 
 class CreditPackOut(BaseModel):
@@ -66,7 +77,8 @@ class CreditPackOut(BaseModel):
     label: str | None
     price_kes: int        # KES equivalent at the current rate
     fee_amount: int       # KES checkout fee
-    total: int            # KES charged by Paystack
+    rounding: int = 0     # KES cents added to reach a whole shilling
+    total: int            # KES charged by M-Pesa (whole shillings)
     fx_rate: float
 
 
@@ -103,14 +115,14 @@ class CreditPackUpdate(BaseModel):
     _credits = field_validator("credits")(_check_pack_credits)
 
 
-class DepositInit(BaseModel):
+class MpesaTopupIn(BaseModel):
     pack_id: int = Field(description="Credit pack to buy")
+    phone: str = Field(min_length=9, max_length=20, description="M-Pesa number: 07…, 01…, 2547… or +2547…")
 
 
-class DepositInitOut(BaseModel):
-    reference: str
-    authorization_url: str
-    access_code: str | None
+class MpesaOrderIn(BaseModel):
+    order_reference: str = Field(min_length=3, max_length=32)
+    phone: str = Field(min_length=9, max_length=20, description="M-Pesa number: 07…, 01…, 2547… or +2547…")
 
 
 class WalletAdjustment(BaseModel):

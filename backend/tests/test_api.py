@@ -1,7 +1,3 @@
-import hashlib
-import hmac
-import json
-
 from services import pricing
 from decimal import Decimal
 
@@ -58,15 +54,7 @@ def test_countries_and_service_catalogue(client):
 
 
 # ---------------------------------------------------------------- payments (credits)
-def test_payments_not_configured_returns_503(user_client, monkeypatch):
-    from core.config import settings
-    pid = pack_id(10)
-    monkeypatch.setattr(settings, "PAYSTACK_SECRET_KEY", "")
-    r = user_client.post("/api/payments/paystack/initialize", json={"pack_id": pid})
-    assert r.status_code == 503
-    assert user_client.get("/api/payments/config").json()["configured"] is False
-
-
+# M-Pesa / Palpluss payment tests live in tests/test_payments_palpluss.py.
 def test_packs_are_priced_in_kes_at_the_current_rate(client, admin_client):
     pack_id(10)
     packs = client.get("/api/wallet/packs").json()
@@ -79,60 +67,6 @@ def test_packs_are_priced_in_kes_at_the_current_rate(client, admin_client):
     # hidden packs cannot be bought
     admin_client.patch(f"/api/admin/credit-packs/{p10['id']}", json={"is_active": False})
     assert all(p["id"] != p10["id"] for p in client.get("/api/wallet/packs").json())
-
-
-def test_topup_verify_is_idempotent_and_adds_credits(user_client, paystack):
-    ref = credit_wallet(user_client, paystack, 10)
-    assert paystack.transactions[ref]["amount"] == 129900 and paystack.transactions[ref]["currency"] == "KES"
-    w = user_client.get("/api/wallet").json()
-    assert (w["balance"], w["currency"], w["balance_kes"]) == (1000, "USD", 129900)
-    user_client.get(f"/api/payments/paystack/verify/{ref}")   # verifying again must not double-credit
-    assert user_client.get("/api/wallet").json()["balance"] == 1000
-    ledger = user_client.get("/api/wallet/ledger").json()
-    assert ledger["total"] == 1 and ledger["items"][0]["reference"] == f"DEP-{ref}" and ledger["items"][0]["currency"] == "USD"
-    tx = user_client.get("/api/wallet/transactions").json()["items"][0]
-    assert (tx["amount"], tx["currency"], tx["amount_usd"], tx["fx_rate"]) == (129900, "KES", 1000, 129.9)
-
-
-def test_unpaid_topup_not_credited(user_client, paystack):
-    r = user_client.post("/api/payments/paystack/initialize", json={"pack_id": pack_id(5)})
-    ref = r.json()["reference"]
-    assert r.json()["authorization_url"].startswith("https://checkout.paystack.com/")
-    tx = user_client.get(f"/api/payments/paystack/verify/{ref}").json()
-    assert tx["status"] == "pending"  # "abandoned" at Paystack = not completed yet
-    assert user_client.get("/api/wallet").json()["balance"] == 0
-
-
-def test_amount_mismatch_not_credited(user_client, paystack):
-    ref = user_client.post("/api/payments/paystack/initialize", json={"pack_id": pack_id(5)}).json()["reference"]
-    paystack.mark_paid(ref, amount=100)
-    tx = user_client.get(f"/api/payments/paystack/verify/{ref}").json()
-    assert tx["status"] == "failed"
-    assert user_client.get("/api/wallet").json()["balance"] == 0
-
-
-def test_webhook_signature_and_idempotency(user_client, paystack):
-    ref = user_client.post("/api/payments/paystack/initialize", json={"pack_id": pack_id(5)}).json()["reference"]
-    paystack.mark_paid(ref)
-    body = json.dumps({"event": "charge.success", "data": {"reference": ref, "amount": 64950}}).encode()
-    anon = _client()
-    assert anon.post("/api/payments/paystack/webhook", content=body, headers={"x-paystack-signature": "bad"}).status_code == 401
-    sig = hmac.new(b"sk_test_voxline", body, hashlib.sha512).hexdigest()
-    for _ in range(3):
-        assert anon.post("/api/payments/paystack/webhook", content=body, headers={"x-paystack-signature": sig}).status_code == 200
-    assert user_client.get("/api/wallet").json()["balance"] == 500
-
-
-def test_cannot_verify_other_users_transaction(user_client, paystack):
-    ref = user_client.post("/api/payments/paystack/initialize", json={"pack_id": pack_id(5)}).json()["reference"]
-    other = _client()
-    register(other, email="bob@example.com", name="Bob")
-    assert other.get(f"/api/payments/paystack/verify/{ref}").status_code == 404
-
-
-def test_orders_cannot_be_paid_with_paystack_directly(user_client):
-    ref = order_number(user_client).json()["reference"]
-    assert user_client.post(f"/api/orders/{ref}/paystack").status_code in (404, 405)
 
 
 # ---------------------------------------------------------------- orders & progress
@@ -158,8 +92,8 @@ def test_order_with_insufficient_credits_stays_pending(user_client, admin_client
     assert admin_number(admin_client, "+254711000001")["status"] == "available"
 
 
-def test_number_is_active_and_visible_right_after_payment(user_client, admin_client, paystack):
-    credit_wallet(user_client, paystack, 50)
+def test_number_is_active_and_visible_right_after_payment(user_client, admin_client, palpluss):
+    credit_wallet(user_client, palpluss, 50)
     o = order_number(user_client, mode="rental", rental_days=30).json()
     # paid with credits → assigned and active in the same request, no admin step
     assert o["status"] == "active" and o["payment_status"] == "paid" and o["payment_method"] == "credits"
@@ -186,8 +120,8 @@ def test_number_is_active_and_visible_right_after_payment(user_client, admin_cli
     assert admin_client.patch(f"/api/admin/orders/{oid}/status", json={"status": "completed"}).status_code == 200
 
 
-def test_admin_failing_unused_activation_refunds(user_client, admin_client, paystack):
-    credit_wallet(user_client, paystack, 10)
+def test_admin_failing_unused_activation_refunds(user_client, admin_client, palpluss):
+    credit_wallet(user_client, palpluss, 10)
     o = order_number(user_client).json()
     assert o["status"] == "active" and o["payment_status"] == "paid"
     r = admin_client.patch(f"/api/admin/orders/{admin_order_id(admin_client, o['reference'])}/status",

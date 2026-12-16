@@ -36,6 +36,8 @@ def _housekeeping_once() -> None:
     db = SessionLocal()
     try:
         result = run_housekeeping(db)
+        from services.palpluss_service import reconcile_pending
+        result["payments"] = reconcile_pending(db)
         if any(result.values()):
             log.info("housekeeping: %s", result)
     except Exception:  # never let a bad run kill the loop
@@ -95,4 +97,4 @@ app.include_router(my_numbers.router, prefix="/api/my-numbers", include_in_schem
 def health() -> dict:
     with engine.connect() as conn:
         conn.execute(text("SELECT 1"))
-    return {"status": "ok", "environment": settings.ENVIRONMENT, "paystack_configured": settings.paystack_configured}
+    return {"status": "ok", "environment": settings.ENVIRONMENT, "payments_configured": settings.palpluss_configured}

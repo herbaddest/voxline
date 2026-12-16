@@ -60,6 +60,7 @@ class OrderOut(ORMModel):
     paid_at: datetime | None
     created_at: datetime
     events: list[OrderEventOut] = []
+    mpesa_total: int | None = None   # unpaid orders (single-order view): exact KES cents to pay it by M-Pesa
 
 
 class AdminOrderOut(OrderOut):
@@ -86,6 +87,10 @@ class QuoteOut(BaseModel):
     currency: str                   # "USD" (credits)
     fx_rate: float
     rate_updated_at: datetime | None
+    # Paying this order directly by M-Pesa (KES cents): price_kes + fee, rounded up to whole shillings.
+    mpesa_fee: int = 0
+    mpesa_rounding: int = 0
+    mpesa_total: int = 0
 
 
 class OrderStatusUpdate(BaseModel):

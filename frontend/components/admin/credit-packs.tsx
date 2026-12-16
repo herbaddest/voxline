@@ -50,7 +50,7 @@ export function CreditPacks({ version }: { version: number }) {
 
   return (
     <Panel padded={false} className="mt-6">
-      <PanelHeader title="Credit packs" description="What customers can buy on the Credits page. 1 credit = $1. Packs start at $5 and go up in $5 steps. Paystack charges the KES amount at the current rate plus the top-up fee." />
+      <PanelHeader title="Credit packs" description="What customers can buy on the Credits page. 1 credit = $1. Packs start at $5 and go up in $5 steps. M-Pesa (Palpluss) charges the KES amount at the current rate plus the top-up fee, rounded up to whole shillings." />
       {list.error ? (
         <div className="p-5"><ErrorText>{list.error.message}</ErrorText></div>
       ) : !list.data ? (

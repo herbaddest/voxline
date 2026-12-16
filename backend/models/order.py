@@ -59,8 +59,8 @@ class Order(TimestampMixin, Base):
     item_detail: Mapped[str | None] = mapped_column(String(255))
     country_snapshot: Mapped[str] = mapped_column(String(100), nullable=False)
     country_iso: Mapped[str | None] = mapped_column(String(2))
-    # Pricing snapshot. `amount`/`currency` is what the customer is charged (KES, the wallet and
-    # Paystack currency) = price_kes + fee_amount. The rest preserves the historical conversion.
+    # Pricing snapshot. `amount`/`currency` is what the order costs in credits (USD cents; orders placed
+    # before credits used KES). The rest preserves the historical conversion (price_kes at fx_rate).
     amount: Mapped[int] = mapped_column(BigInteger, nullable=False)
     currency: Mapped[str] = mapped_column(String(3), nullable=False)
     list_price: Mapped[int] = mapped_column(BigInteger, nullable=False)     # catalogue price, minor units

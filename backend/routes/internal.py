@@ -15,6 +15,7 @@ from fastapi import APIRouter, HTTPException, Request
 from core.config import settings
 from database import SessionLocal
 from services.orders.service import run_housekeeping
+from services.palpluss_service import reconcile_pending
 from services.setup_service import run_setup
 
 router = APIRouter(prefix="/api/internal", tags=["System"], include_in_schema=False)
@@ -40,7 +41,13 @@ def cron(request: Request) -> dict:
     db = SessionLocal()
     try:
         housekeeping = run_housekeeping(db)
+        try:
+            payments = reconcile_pending(db)   # M-Pesa payments whose callback never arrived
+        except Exception:
+            db.rollback()
+            log.exception("cron: payment reconciliation failed")
+            payments = {"error": True}
     finally:
         db.close()
-    log.info("cron: setup=%s housekeeping=%s", setup, housekeeping)
-    return {"setup": setup, "housekeeping": housekeeping}
+    log.info("cron: setup=%s housekeeping=%s payments=%s", setup, housekeeping, payments)
+    return {"setup": setup, "housekeeping": housekeeping, "payments": payments}

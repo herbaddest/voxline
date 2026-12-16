@@ -51,8 +51,8 @@ def test_public_catalogue_filters_and_hides_admin_fields(client, catalog):
     assert client.get("/api/rdps", params={"min_ram": 8}).json()["total"] == 0
 
 
-def test_proxy_full_lifecycle_and_credential_privacy(user_client, admin_client, paystack, catalog):
-    credit_wallet(user_client, paystack, 1000)
+def test_proxy_full_lifecycle_and_credential_privacy(user_client, admin_client, palpluss, catalog):
+    credit_wallet(user_client, palpluss, 1000)
     o = user_client.post("/api/orders", json={"service_type": "proxy", "item_id": catalog["proxy"]}).json()
     assert o["status"] == "payment_confirmed" and o["service_type"] == "proxy" and o["item_label"] == "Nairobi DC"
     assert "SOCKS5" in o["item_detail"] and o["country_iso"] == "KE"
@@ -115,8 +115,8 @@ def test_proxy_full_lifecycle_and_credential_privacy(user_client, admin_client, 
     assert user_client.get(f"/api/proxies/{catalog['proxy']}").json()["in_stock"] is False
 
 
-def test_rdp_cancel_before_delivery_refunds_and_restocks(user_client, admin_client, paystack, catalog):
-    credit_wallet(user_client, paystack, 3000)
+def test_rdp_cancel_before_delivery_refunds_and_restocks(user_client, admin_client, palpluss, catalog):
+    credit_wallet(user_client, palpluss, 3000)
     o = user_client.post("/api/orders", json={"service_type": "rdp", "item_id": catalog["rdp"]}).json()
     assert o["status"] == "payment_confirmed" and "4 GB RAM" in o["item_detail"]
     assert user_client.get(f"/api/rdps/{catalog['rdp']}").json()["stock_label"] == "1 left"
@@ -128,8 +128,8 @@ def test_rdp_cancel_before_delivery_refunds_and_restocks(user_client, admin_clie
     assert user_client.get("/api/my-services/rdps").json() == []  # cancelled before delivery → hidden
 
 
-def test_rdp_delivery_and_reveal(user_client, admin_client, paystack, catalog):
-    credit_wallet(user_client, paystack, 3000)
+def test_rdp_delivery_and_reveal(user_client, admin_client, palpluss, catalog):
+    credit_wallet(user_client, palpluss, 3000)
     ref = user_client.post("/api/orders", json={"service_type": "rdp", "item_id": catalog["rdp"]}).json()["reference"]
     oid = _order_id(admin_client, ref)
     assert admin_client.put(f"/api/admin/proxy-orders/{oid}/delivery", json={"host": "x.example", "port": 1}).status_code == 404
@@ -159,8 +159,8 @@ def test_unpaid_service_order_expires_and_restocks(user_client, catalog):
     assert user_client.get(f"/api/proxies/{catalog['proxy']}").json()["in_stock"] is True
 
 
-def test_allowed_ips(user_client, paystack, catalog):
-    credit_wallet(user_client, paystack, 1000)
+def test_allowed_ips(user_client, palpluss, catalog):
+    credit_wallet(user_client, palpluss, 1000)
     user_client.post("/api/orders", json={"service_type": "proxy", "item_id": catalog["proxy_ip"]})
     sid = user_client.get("/api/my-services/proxies").json()[0]["id"]
     assert user_client.put(f"/api/my-services/proxies/{sid}/allowed-ips", json={"allowed_ips": ["not-an-ip"]}).status_code == 422
@@ -189,10 +189,10 @@ def test_admin_product_crud_and_order_filters(admin_client, user_client, catalog
     assert stats["rdp_plans_active"] == 1 and stats["proxy_provider"] == "manual"
 
 
-def test_service_term_end_completes_order(user_client, admin_client, paystack, catalog):
+def test_service_term_end_completes_order(user_client, admin_client, palpluss, catalog):
     from datetime import timedelta
     from core.time import utcnow
-    credit_wallet(user_client, paystack, 1000)
+    credit_wallet(user_client, palpluss, 1000)
     ref = user_client.post("/api/orders", json={"service_type": "proxy", "item_id": catalog["proxy"]}).json()["reference"]
     oid = _order_id(admin_client, ref)
     admin_client.put(f"/api/admin/proxy-orders/{oid}/delivery", json={"host": "203.0.113.9", "port": 8080, "username": "u", "password": "p"})

@@ -88,7 +88,7 @@ function ProductCheckout({ type, id }: { type: ProductType; id: string }) {
   return (
     <Container className="max-w-4xl py-8">
       <div>
-        <PageHeader title="Checkout" description="Review your order. You pay with credits (1 credit = $1); the KES amount is for reference." />
+        <PageHeader title="Checkout" description="Review your order. Pay with credits (1 credit = $1) or directly by M-Pesa in KES." />
       </div>
       <div className="grid gap-6 md:grid-cols-[1fr_320px]">
         <Panel>

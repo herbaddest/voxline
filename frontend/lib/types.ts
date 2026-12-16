@@ -17,6 +17,9 @@ export interface Quote {
   currency: string;
   fx_rate: number;
   rate_updated_at: string | null;
+  mpesa_fee: number; // paying this item directly by M-Pesa (KES cents)
+  mpesa_rounding: number;
+  mpesa_total: number;
 }
 
 export interface Pricing {
@@ -248,6 +251,7 @@ export interface Order {
   paid_at: string | null;
   created_at: string;
   events: OrderEvent[];
+  mpesa_total?: number | null; // unpaid order: exact KES cents to pay it by M-Pesa
 }
 
 export interface AdminOrder extends Order {
@@ -392,7 +396,8 @@ export interface CreditPack {
   label: string | null;
   price_kes: number;
   fee_amount: number;
-  total: number;
+  rounding: number; // KES cents added to reach a whole shilling (M-Pesa)
+  total: number; // exact KES cents charged by M-Pesa
   fx_rate: number;
 }
 
@@ -417,12 +422,13 @@ export interface WalletEntry {
   created_at: string;
 }
 
-export type TransactionStatus = "pending" | "success" | "failed" | "abandoned";
+export type TransactionStatus = "pending" | "success" | "failed" | "cancelled" | "abandoned";
 
+/** A payment attempt: M-Pesa through Palpluss (older rows: Paystack). Amounts in KES cents. */
 export interface Transaction {
   reference: string;
   gateway: string;
-  purpose: string;
+  purpose: "wallet_deposit" | "order_payment";
   amount: number;
   currency: string;
   amount_usd: number | null;
@@ -430,8 +436,13 @@ export interface Transaction {
   fx_rate: number | null;
   order_reference: string | null;
   status: TransactionStatus;
+  provider_status: string | null;
   gateway_response: string | null;
   channel: string | null;
+  phone_masked: string | null;
+  mpesa_receipt: string | null;
+  amount_paid: number | null;
+  livemode: boolean | null;
   paid_at: string | null;
   created_at: string;
 }
@@ -440,21 +451,21 @@ export interface AdminTransaction extends Transaction {
   id: number;
   user_id: number;
   user_email: string | null;
+  user_name: string | null;
+  phone: string | null;
+  gateway_transaction_id: string | null;
+  provider_checkout_id: string | null;
+  result_code: string | null;
   processed_at: string | null;
-}
-
-export interface DepositInit {
-  reference: string;
-  authorization_url: string;
-  access_code: string | null;
 }
 
 export interface PaymentConfig {
   gateway: string;
+  method: string;
   configured: boolean;
   currency: string;
   credit_currency: string;
-  public_key: string | null;
+  max_amount: number;
 }
 
 export interface Notification {
@@ -487,7 +498,7 @@ export interface AdminStats {
   credits_sold: number;
   credits_outstanding: number;
   currency: string;
-  paystack_configured: boolean;
+  payments_configured: boolean;
   telecom_provider: string;
   proxy_products_active: number;
   rdp_plans_active: number;

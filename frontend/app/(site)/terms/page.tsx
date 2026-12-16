@@ -17,7 +17,7 @@ export default function TermsPage() {
       <h2>2. Accounts</h2>
       <p>You are responsible for keeping your login details secure and for all activity on your account. You must provide accurate information.</p>
       <h2>3. Wallet and payments</h2>
-      <p>Payments are processed by Paystack. Wallet funds are credited only after a payment is verified. Wallet balances are used to pay for numbers and are not interest-bearing.</p>
+      <p>Payments are made by M-Pesa and processed by Palpluss. You see the exact amount in Kenyan Shillings before you confirm the prompt on your phone. Credits are added, and orders paid, only after the payment is verified with the payment provider. Credits are used to pay for services and are not interest-bearing.</p>
       <h2>4. Orders and refunds</h2>
       <p>If a paid order cannot be fulfilled, the full amount is returned to your wallet. Once a number is active, its fee covers the stated billing period.</p>
       <h2>5. Acceptable use</h2>

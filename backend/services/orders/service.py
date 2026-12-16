@@ -6,8 +6,11 @@ Lifecycle
        └──────────────▶ cancelled / failed ◀────┴────────────┘
 
 * `pending → payment_confirmed` happens ONLY through a successful debit of the customer's credits
-  (1 credit = $1). Credits are bought in packs through Paystack (verified server-side); orders
-  themselves are never paid with Paystack directly.
+  (1 credit = $1). Customers get credits by M-Pesa through Palpluss — a credit pack, or the exact
+  amount of one reserved order — and only after the payment is verified with the Palpluss API
+  (services/palpluss_service.py). An M-Pesa order payment adds its credits and pays the order from
+  them in the same database transaction, so payment status and order status stay separate and a
+  failed or unverified payment never activates anything.
 * Prices are converted once, at order time, by services/pricing.py and frozen on the order
   (list price + currency, USD charged in credits, KES reference, rate).
 * Instant categories (numbers) go payment_confirmed → processing → active in the same request, so

@@ -12,7 +12,7 @@ import type { Page, Pricing, PricingRate } from "@/lib/types";
 function preview(rate: number, feePercent: number, feeFixedMajor: number, usdMinor: number) {
   const kesMinor = Math.round(usdMinor * rate);
   const fee = Math.round((kesMinor * feePercent) / 100) + Math.round(feeFixedMajor * 100);
-  return { kesMinor, fee, total: kesMinor + fee };
+  return { kesMinor, fee, total: Math.ceil((kesMinor + fee) / 100) * 100 }; // M-Pesa: whole shillings, rounded up
 }
 
 export default function AdminPricingPage() {
@@ -93,12 +93,12 @@ export default function AdminPricingPage() {
             <div className="rounded border border-line bg-[#fbfaf8] px-4 py-3 text-[13px]">
               <p className="text-muted">Example with these values: a {usd(1000)} credit pack</p>
               <p className="mt-1 tabular">
-                {ex.fee > 0 ? <>{kes(ex.kesMinor)} + {kes(ex.fee)} fee = </> : null}<span className="font-medium">{kes(ex.total)} charged by Paystack</span>
+                {ex.fee > 0 ? <>{kes(ex.kesMinor)} + {kes(ex.fee)} fee = </> : null}<span className="font-medium">{kes(ex.total)} charged by M-Pesa</span>
               </p>
             </div>
             <p className="text-xs leading-relaxed text-muted">
-              Customers pay for orders in credits (1 credit = $1), so the rate and fee only affect what a credit pack costs in KES. Each top-up keeps
-              the rate and fee it was bought at. KES-priced items are converted to credits at the current rate.
+              Orders cost credits (1 credit = $1). The rate and fee set what customers pay by M-Pesa in KES — for a credit pack, or for one order paid
+              directly — rounded up to whole shillings. Each payment keeps the rate and fee it used. KES-priced items are converted to credits at the current rate.
             </p>
             <div className="flex items-center gap-3">
               <Button type="submit" loading={busy}>Save rate</Button>

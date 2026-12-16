@@ -21,7 +21,7 @@ from schemas.common import Message, Page
 from schemas.numbers import AdminNumberOut, CountryIn, CountryOut, CountryUpdate, NumberCreate, NumberUpdate
 from schemas.orders import AdminOrderOut, OrderStatusUpdate
 from schemas.wallet import AdminTransactionOut, WalletAdjustment, WalletOut
-from services import wallet_service
+from services import palpluss_service, wallet_service
 from services.numbers import inventory as inventory_service
 from services import pricing
 from services.orders import service as order_service
@@ -56,7 +56,7 @@ def stats(db: Session = Depends(get_db)):
         credits_sold=count(select(func.coalesce(func.sum(Transaction.amount_usd), 0)).where(Transaction.status == TransactionStatus.success)),
         credits_outstanding=count(select(func.coalesce(func.sum(Wallet.balance), 0)).where(Wallet.currency == "USD")),
         currency=settings.CURRENCY,
-        paystack_configured=settings.paystack_configured,
+        payments_configured=settings.palpluss_configured,
         telecom_provider=get_provider().name,
         proxy_products_active=count(select(func.count(ProxyProduct.id)).where(ProxyProduct.status == ProductStatus.active)),
         rdp_plans_active=count(select(func.count(RDPPlan.id)).where(RDPPlan.status == ProductStatus.active)),
@@ -276,7 +276,8 @@ def admin_transactions(
     stmt = select(Transaction).join(User, User.id == Transaction.user_id).options(joinedload(Transaction.user))
     if q:
         term = f"%{q.strip()}%"
-        stmt = stmt.where(or_(Transaction.reference.ilike(term), User.email.ilike(term)))
+        stmt = stmt.where(or_(Transaction.reference.ilike(term), User.email.ilike(term), Transaction.phone.ilike(term),
+                              Transaction.mpesa_receipt.ilike(term), Transaction.gateway_transaction_id.ilike(term)))
     if status_filter:
         stmt = stmt.where(Transaction.status == status_filter)
     items, total = _page(db, stmt, page, page_size, (Transaction.created_at.desc(),))
@@ -284,8 +285,26 @@ def admin_transactions(
     for t in items:
         o = AdminTransactionOut.model_validate(t)
         o.user_email = t.user.email
+        o.user_name = t.user.full_name
         out.append(o)
     return Page(items=out, total=total, page=page, page_size=page_size)
+
+
+@router.post("/transactions/{tx_id}/check", response_model=AdminTransactionOut,
+             summary="Ask Palpluss for the current status of a pending M-Pesa payment and apply it")
+def admin_check_transaction(tx_id: int, db: Session = Depends(get_db),
+                            client: palpluss_service.PalplussClient = Depends(palpluss_service.get_client)):
+    tx = db.get(Transaction, tx_id)
+    if tx is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Transaction not found")
+    if tx.gateway != palpluss_service.GATEWAY:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Only M-Pesa (Palpluss) payments can be checked")
+    tx = palpluss_service.refresh(db, client, tx, min_interval=3)
+    db.commit()
+    db.refresh(tx)
+    o = AdminTransactionOut.model_validate(tx)
+    o.user_email, o.user_name = tx.user.email, tx.user.full_name
+    return o
 
 
 # ------------------------------------------------------------------ users

@@ -4,7 +4,7 @@ from sqlalchemy.orm import Session
 
 from core.deps import get_current_user
 from database import get_db
-from models.order import Order, OrderStatus, ServiceType
+from models.order import Order, OrderStatus, PaymentStatus, ServiceType
 from models.user import User
 from routes.serializers import order_load_options, order_out
 from schemas.common import Page
@@ -12,7 +12,7 @@ from models.number_service import DeliveryMethod, NumberMode
 from services.orders.base import OrderRequest
 from services.orders.registry import get_handler
 from schemas.orders import OrderCreate, OrderOut, QuoteOut
-from services import pricing
+from services import palpluss_service, pricing
 from services.orders import service as order_service
 
 router = APIRouter(prefix="/api", tags=["Orders & Progress"])
@@ -39,9 +39,11 @@ def quote(service_type: ServiceType, item_id: int | None = None, number_service:
     price, currency = get_handler(service_type).price(db, req)
     rate = pricing.current_rate(db)
     usd, kes = pricing.dual(price, currency, rate)
+    m_fee, m_round, m_total = pricing.mpesa_total(kes, rate)
     return QuoteOut(service_type=service_type, item_id=item_id, list_price=price, list_currency=currency.upper(),
                     price_usd=usd, price_kes=kes, fee_amount=0, fee_percent=0, fee_fixed=0, total=usd,
-                    currency=pricing.CREDITS, fx_rate=float(rate.usd_kes), rate_updated_at=rate.updated_at)
+                    currency=pricing.CREDITS, fx_rate=float(rate.usd_kes), rate_updated_at=rate.updated_at,
+                    mpesa_fee=m_fee, mpesa_rounding=m_round, mpesa_total=m_total)
 
 
 @router.post("/orders", response_model=OrderOut, status_code=status.HTTP_201_CREATED,
@@ -104,4 +106,7 @@ def list_progress(
 def get_progress(reference: str, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     order_service.run_housekeeping(db)
     order = order_service.get_user_order(db, user, reference)
-    return order_out(_load(db, order.id))
+    out = order_out(_load(db, order.id))
+    if order.status == OrderStatus.pending and order.payment_status == PaymentStatus.unpaid:
+        out.mpesa_total = palpluss_service.order_charge(db, order)[2]
+    return out

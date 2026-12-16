@@ -6,11 +6,12 @@ import { RequireAuth } from "@/components/require-auth";
 import { OrderStatusBadge, PaymentStatusBadge, ProgressSteps, ServiceTypeBadge, Timeline } from "@/components/status";
 import { Button, ButtonLink, Container, Dl, ErrorText, IsoTag, Loading, Notice, Panel, PanelHeader } from "@/components/ui";
 import { api, ApiError } from "@/lib/api";
-import { DELIVERY_LABEL, amount, credits, dateTime, kes, modeText, rateLabel } from "@/lib/format";
+import { DELIVERY_LABEL, amount, credits, dateTime, kes, kesExact, modeText, rateLabel } from "@/lib/format";
+import { MpesaPay } from "@/components/payments/mpesa-pay";
 import { Price } from "@/components/price";
 import { useApi } from "@/lib/use-api";
 import { SERVICE_NOUN, labelClass, serviceHref } from "@/lib/services";
-import type { Order, Wallet } from "@/lib/types";
+import type { Order, Transaction, Wallet } from "@/lib/types";
 
 function Countdown({ until }: { until: string }) {
   const [now, setNow] = useState(Date.now());
@@ -83,7 +84,7 @@ function OrderDetail({ reference }: { reference: string }) {
             )}
             {o.status === "pending" && o.reserved_until && (
               <Notice tone="warn" className="mt-4" title="Awaiting payment">
-                The {noun} is reserved for you for another <Countdown until={o.reserved_until} />. Pay with credits to confirm the order.
+                The {noun} is reserved for you for another <Countdown until={o.reserved_until} />. Pay with credits or M-Pesa to confirm the order.
               </Notice>
             )}
             {o.status === "active" && o.number_mode === "activation" && o.activation_expires_at && (
@@ -148,9 +149,25 @@ function OrderDetail({ reference }: { reference: string }) {
               </p>
               <div className="mt-4 space-y-2">
                 {insufficient ? (
-                  <ButtonLink href={`/wallet?need=${due - (wallet.data?.balance || 0)}&return=/progress/${o.reference}`} className="w-full">
-                    Top up credits
-                  </ButtonLink>
+                  <>
+                    {o.mpesa_total ? (
+                      <div className="rounded border border-line px-3 py-3">
+                        <div className="mb-2 flex items-baseline justify-between gap-3 text-sm">
+                          <span className="font-medium">Pay by M-Pesa</span>
+                          <span className="font-semibold tabular">{kesExact(o.mpesa_total)}</span>
+                        </div>
+                        <MpesaPay
+                          amount={o.mpesa_total}
+                          start={(phone) => api<Transaction>("/api/payments/palpluss/stk/order", { method: "POST", body: { order_reference: o.reference, phone } })}
+                          onSuccess={async () => { setData(await api<Order>(`/api/progress/${reference}`)); wallet.reload(); }}
+                          note="The order is confirmed only after M-Pesa confirms the payment."
+                        />
+                      </div>
+                    ) : null}
+                    <ButtonLink href={`/wallet?need=${due - (wallet.data?.balance || 0)}&return=/progress/${o.reference}`} variant={o.mpesa_total ? "secondary" : "primary"} className="w-full">
+                      Top up credits
+                    </ButtonLink>
+                  </>
                 ) : (
                   <Button className="w-full" loading={busy === "pay"} disabled={!!busy} onClick={() => act("pay")}>
                     Pay {credits(due)} with credits

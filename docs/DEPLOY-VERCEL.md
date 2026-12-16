@@ -68,7 +68,7 @@ and RDP logins become unreadable and everyone is signed out.
 Voxline detects Vercel automatically, so you don't need to set any of these:
 - production mode
 - secure cookies
-- the site address used for Paystack and CORS
+- the site address used for the M-Pesa callback and CORS
 - connections without a pool
 - background loop off
 
@@ -88,16 +88,25 @@ That means the tables, countries, services, prices, sample listings and your adm
 1. Make a free account at **cron-job.org**, then **Create cronjob**.
 2. URL: the same link as step 5. Schedule: **every 2 minutes**. Save.
 
-Each call refunds activations that got no code in time, releases unpaid reservations and ends finished rentals.
+Each call refunds activations that got no code in time, releases unpaid reservations, ends finished rentals and re-checks M-Pesa payments whose callback never arrived.
 It also applies new database migrations after an update. That's about 22,000 calls a month, well inside Vercel's 1M.
 
-## 7. Paystack (when ready)
+## 7. M-Pesa payments (Palpluss, when ready)
 
-In Vercel, go to **Settings → Environment Variables**, add `PAYSTACK_SECRET_KEY` and `PAYSTACK_PUBLIC_KEY`, then redeploy (**Deployments → … → Redeploy**).
-In Paystack → **Settings → API Keys & Webhooks**:
+In the [Palpluss console](https://console.palpluss.com): finish KYC, create an **M-Pesa payment channel** (Payment Channels) and note its ID, create an **API key**, and top up the **service wallet** (each M-Pesa prompt costs a small fee from it, even if the customer cancels).
+Under **Webhook signing**, add `the domain customers use (e.g. voxline.store)` (the exact host — the callback must not be redirected) and copy the `whsec_…` secret.
 
-- Callback URL: `https://YOUR-PROJECT.vercel.app/wallet/callback`
-- Webhook URL: `https://YOUR-PROJECT.vercel.app/api/payments/paystack/webhook`
+In Vercel, go to **Settings → Environment Variables**, add these, then redeploy (**Deployments → … → Redeploy**):
+
+- `PALPLUSS_API_KEY` = `pp_live_…`
+- `PALPLUSS_CHANNEL_ID` = the channel ID
+- `PALPLUSS_WEBHOOK_SECRET` = `whsec_…`
+- optional `PALPLUSS_CALLBACK_URL` (default `https://<your-domain>/api/payments/palpluss/webhook`)
+
+Voxline sends that callback URL with every payment; nothing else needs setting in Palpluss. Admin → Dashboard should show **M-Pesa (Palpluss): configured**.
+Try it first with a `pp_test_…` key (no channel needed; the number `0700000002` simulates a cancel, any normal number a success). In production a test-mode success adds no credits unless `PALPLUSS_ALLOW_TEST_MODE=true`, so switch to the live key, then pay for the $5 pack (KES 650) once with a real M-Pesa number.
+
+If your domain redirects (for example `voxline.store` → `www.voxline.store`), set `PALPLUSS_CALLBACK_URL` to the final address, or fix the redirect, and add that exact host under Webhook signing. A redirected callback is not followed.
 
 ## 8. Sign in with Google (free)
 
@@ -185,7 +194,7 @@ pg_dump "postgresql://postgres.abcdefghij:PASSWORD@aws-0-eu-central-1.pooler.sup
    `FRONTEND_URL=https://<website-project>.vercel.app`.
 2. **Website project:** import the repo again, set **Root Directory** to `frontend`, and add `BACKEND_URL=https://<api-project>.vercel.app`.
 
-The website forwards `/api/*` to the API project, so cookies keep working. Use the **website** address in the cron link and in Paystack.
+The website forwards `/api/*` to the API project, so cookies keep working. Use the **website** address in the cron link and as the Palpluss signing domain.
 
 ## Good to know
 

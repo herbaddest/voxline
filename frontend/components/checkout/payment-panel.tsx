@@ -1,12 +1,13 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
+import { MpesaPay } from "@/components/payments/mpesa-pay";
 import { Button, ButtonLink, ErrorText, Notice, Panel } from "@/components/ui";
 import { api, ApiError } from "@/lib/api";
-import { credits, kes, rateLabel } from "@/lib/format";
+import { credits, kes, kesExact, rateLabel } from "@/lib/format";
 import { useApi } from "@/lib/use-api";
-import type { Order, Quote, Wallet } from "@/lib/types";
+import type { Order, Quote, Transaction, Wallet } from "@/lib/types";
 
 function Row({ label, children }: { label: ReactNode; children: ReactNode }) {
   return (
@@ -24,8 +25,10 @@ export function afterOrderPath(o: Order): string {
 }
 
 /**
- * Right-hand checkout panel shared by every product. Orders are paid with credits only (1 credit = $1);
- * credits are bought in packs on the Credits page. `orderBody` is sent to POST /api/orders as-is.
+ * Right-hand checkout panel shared by every product. An order is paid with credits (1 credit = $1) or, when
+ * the balance is short, directly by M-Pesa for its exact KES amount: the order is reserved first, the M-Pesa
+ * prompt is sent for that order, and the backend pays it only after Palpluss confirms the payment.
+ * `orderBody` is sent to POST /api/orders as-is.
  */
 export function PaymentPanel({
   quote: q,
@@ -56,6 +59,39 @@ export function PaymentPanel({
   const wallet = useApi<Wallet>("/api/wallet");
   const [busy, setBusy] = useState<"" | "pay" | "reserve">("");
   const [error, setError] = useState("");
+  // The order reserved for an M-Pesa payment, kept so a retry pays the same order instead of creating another.
+  const mpesaOrder = useRef<Order | null>(null);
+
+  async function startMpesa(phone: string): Promise<Transaction> {
+    setError("");
+    if (!mpesaOrder.current) {
+      try {
+        mpesaOrder.current = await api<Order>("/api/orders", { method: "POST", body: { ...orderBody, pay_now: false } });
+      } catch (e) {
+        onFailed?.();
+        throw e;
+      }
+    }
+    try {
+      return await api<Transaction>("/api/payments/palpluss/stk/order", {
+        method: "POST",
+        body: { order_reference: mpesaOrder.current.reference, phone },
+      });
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 409 && /reservation expired|not awaiting payment/i.test(e.message)) mpesaOrder.current = null;
+      throw e;
+    }
+  }
+
+  async function mpesaPaid(tx: Transaction) {
+    const ref = tx.order_reference ?? mpesaOrder.current?.reference;
+    if (!ref) return router.push("/wallet");
+    try {
+      router.push(afterOrderPath(await api<Order>(`/api/progress/${encodeURIComponent(ref)}`)));
+    } catch {
+      router.push(`/progress/${ref}`);
+    }
+  }
 
   const w = wallet.data;
   const enough = !!w && w.balance >= q.total;
@@ -95,7 +131,7 @@ export function PaymentPanel({
             <span className="block text-xs text-muted tabular">≈ {kes(q.price_kes)} · {rateLabel(q.fx_rate)}</span>
           </span>
         </div>
-        <p className="mt-2 text-xs leading-relaxed text-muted">Paid from your credits (1 credit = $1). No fees at checkout.</p>
+        <p className="mt-2 text-xs leading-relaxed text-muted">Paid from your credits (1 credit = $1), or by M-Pesa for the exact KES amount shown.</p>
       </div>
 
       <div className="mt-4 rounded border border-line bg-[#fbfaf8] px-3 py-2.5 text-sm">
@@ -124,7 +160,29 @@ export function PaymentPanel({
           </Button>
         ) : (
           <>
-            <ButtonLink href={`/wallet?need=${shortfall}&return=${encodeURIComponent(returnPath)}`} className="w-full">
+            {q.mpesa_total > 0 && (
+              <div className="rounded border border-line px-3 py-3">
+                <div className="mb-2 flex items-baseline justify-between gap-3 text-sm">
+                  <span className="font-medium">Pay by M-Pesa</span>
+                  <span className="font-semibold tabular">{kesExact(q.mpesa_total)}</span>
+                </div>
+                <MpesaPay
+                  amount={q.mpesa_total}
+                  disabled={!!busy || !w}
+                  start={startMpesa}
+                  onSuccess={mpesaPaid}
+                  note={
+                    <>
+                      Exact amount for this order ({credits(q.total)}
+                      {q.mpesa_fee > 0 ? ` + KES ${(q.mpesa_fee / 100).toFixed(2)} fee` : ""}
+                      {q.mpesa_rounding > 0 ? ", rounded up to whole shillings" : ""}). The order is held while you pay and confirmed only after M-Pesa confirms.
+                    </>
+                  }
+                />
+              </div>
+            )}
+            <p className="pt-1 text-center text-xs text-muted">or</p>
+            <ButtonLink href={`/wallet?need=${shortfall}&return=${encodeURIComponent(returnPath)}`} variant="secondary" className="w-full">
               Top up credits
             </ButtonLink>
             <Button variant="secondary" className="w-full" loading={busy === "reserve"} disabled={!!busy || !w} onClick={() => placeOrder("reserve")}>

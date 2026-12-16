@@ -2,7 +2,7 @@
 
 * CSRF guard — browser sessions use an httpOnly SameSite=Lax cookie. Any state-changing request
   that relies on that cookie must also carry the `X-Requested-With: voxline` header, which a
-  cross-site form cannot set. Bearer-token clients and the Paystack webhook are exempt.
+  cross-site form cannot set. Bearer-token clients and the Palpluss payment callback are exempt.
 * Rate limiting — a small in-memory sliding window for authentication endpoints. For multiple
   backend instances, replace with a shared store (e.g. Redis).
 * Security headers on every response.
@@ -17,8 +17,10 @@ from starlette.middleware.base import BaseHTTPMiddleware
 from core.config import settings
 
 SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
-CSRF_EXEMPT_PATHS = {"/api/payments/paystack/webhook"}
-RATE_LIMITED = {"/api/auth/login": (10, 60), "/api/auth/register": (5, 60)}
+CSRF_EXEMPT_PATHS = {"/api/payments/palpluss/webhook"}
+RATE_LIMITED = {"/api/auth/login": (10, 60), "/api/auth/register": (5, 60),
+                # Each M-Pesa prompt costs a Palpluss fee and Palpluss allows 2 per phone per minute.
+                "/api/payments/palpluss/stk/topup": (6, 60), "/api/payments/palpluss/stk/order": (6, 60)}
 
 
 class SecurityMiddleware(BaseHTTPMiddleware):

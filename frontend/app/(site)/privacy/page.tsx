@@ -16,13 +16,13 @@ export default function PrivacyPage() {
       <ul>
         <li>Account details: name, email address and an optional contact phone number.</li>
         <li>Order and wallet records: numbers ordered, amounts, references and timestamps.</li>
-        <li>Payment metadata from Paystack (status, channel, reference). We never receive or store full card details.</li>
+        <li>Payment records for M-Pesa payments made through our payment provider Palpluss: the M-Pesa phone number used, amount, status, references and the M-Pesa receipt number. We never see or store your M-Pesa PIN.</li>
         <li>Messages and call records for your numbers, once telecom features are enabled.</li>
       </ul>
       <h2>How we use it</h2>
       <p>To provide the service, process payments, prevent fraud, and contact you about your account and orders.</p>
       <h2>Sharing</h2>
-      <p>We share data only with processors needed to run the service — Paystack for payments and, where applicable, telecom providers to operate your numbers — or when required by law.</p>
+      <p>We share data only with processors needed to run the service — Palpluss (and through it Safaricom M-Pesa) for payments and, where applicable, telecom providers to operate your numbers — or when required by law.</p>
       <h2>Security</h2>
       <p>Passwords are stored as salted hashes. Sessions use secure, http-only cookies. Access to administrative functions is restricted by role.</p>
       <h2>Your rights</h2>

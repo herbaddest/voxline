@@ -6,7 +6,7 @@ import { useAuth } from "@/lib/auth";
 import { Container, cx } from "./ui";
 
 /* Back button. Goes to the previous page when the visitor got here from inside Voxline; otherwise (opened from
-   a bookmark, a new tab, Google or Paystack) it goes to the page one level up, so it never leaves the site. */
+   a bookmark, a new tab, Google or a notification link) it goes to the page one level up, so it never leaves the site. */
 
 let inAppNavigations = 0;
 let lastPath: string | null = null;

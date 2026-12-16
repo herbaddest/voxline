@@ -1,6 +1,6 @@
 # Voxline
 
-Voxline is a marketplace for three kinds of digital services: **virtual phone numbers**, **proxies** and **RDP (remote desktop) servers**. Customers browse each catalogue by country, pay from one prepaid wallet funded through Paystack, follow every order on the Progress page and manage what they've bought under My Services. Administrators manage the catalogues, prices, stock, orders, deliveries, transactions and users from a separate dashboard.
+Voxline is a marketplace for three kinds of digital services: **virtual phone numbers**, **proxies** and **RDP (remote desktop) servers**. Customers browse each catalogue by country, pay with M-Pesa (through Palpluss) — either into one prepaid credit wallet or directly for a single order — follow every order on the Progress page and manage what they've bought under My Services. Administrators manage the catalogues, prices, stock, orders, deliveries, transactions and users from a separate dashboard.
 
 ```
 voxline/
@@ -14,7 +14,7 @@ voxline/
 ```
 Browser ──► Next.js (port 3000) ──/api/* rewrite──► FastAPI (port 8000) ──► PostgreSQL
                                                          │
-                                                         ├──► Paystack API (server-side only)
+                                                         ├──► Palpluss API: M-Pesa STK push (server-side only)
                                                          ├──► Telecom provider adapter (future)
                                                          └──► Proxy / RDP provider adapters (future; manual today)
 ```
@@ -51,7 +51,7 @@ backend/
 │                         payments, telecom, admin, admin_services
 ├── services/
 │   ├── wallet_service.py         locked, idempotent ledger credits/debits
-│   ├── paystack_service.py       initialise / verify / webhook signature / idempotent crediting
+│   ├── palpluss_service.py       M-Pesa STK push, status checks, signed callbacks, idempotent crediting
 │   ├── notification_service.py   in-app notifications
 │   ├── credentials.py            Fernet encryption for proxy / RDP access details
 │   ├── orders/                   shared order engine
@@ -65,7 +65,7 @@ backend/
 │   └── rdps/                     handler, catalog, provider (RDPProvider, manual)
 ├── alembic/              migrations
 ├── scripts/              seed, create_admin, maintenance (cron)
-└── tests/                API tests (Paystack mocked)
+└── tests/                API tests (Palpluss mocked; no real payments)
 ```
 
 ## Requirements
@@ -115,7 +115,7 @@ Sign in with the admin account you created. The Admin link appears in the header
 
 There are two files because the frontend and backend run as separate programs:
 
-- **`backend/.env`** holds every secret: the database, signing keys, Paystack keys and the starting exchange rate. Never commit it.
+- **`backend/.env`** holds every secret: the database, signing keys, the Palpluss API key and webhook secret, and the starting exchange rate. Never commit it.
 - **`frontend/.env.local`** is optional and holds only `BACKEND_URL`, which already defaults to `http://127.0.0.1:8000`. The browser never sees any secrets.
 
 **backend/.env** (see `backend/.env.example`)
@@ -128,12 +128,17 @@ There are two files because the frontend and backend run as separate programs:
 | `ACCESS_TOKEN_EXPIRE_MINUTES` | Session lifetime. Default is 7 days. |
 | `COOKIE_SECURE` | Must be `true` in production (HTTPS). |
 | `COOKIE_DOMAIN` | Usually left empty. |
-| `FRONTEND_URL` | Public site URL. Used to build the Paystack callback URL (`/wallet/callback`). |
+| `FRONTEND_URL` | Public site URL (links in e-mails, CORS, and the default base for the Palpluss callback URL). |
 | `CORS_ORIGINS` | Comma-separated list. Only matters if clients call the API directly. |
 | `PUBLIC_API_URL` | Public base URL that reaches `/api`, used for telecom webhooks. Defaults to `FRONTEND_URL`. |
-| `CURRENCY` | Currency for prices and wallets, e.g. `KES`, `NGN`, `GHS`, `ZAR` or `USD`. Your Paystack account must support it. |
-| `PAYSTACK_SECRET_KEY` | `sk_test_…` or `sk_live_…`. **If empty, deposits are disabled and users see a clear notice.** |
-| `PAYSTACK_PUBLIC_KEY` | Optional. Exposed through `/api/payments/config`. |
+| `CURRENCY` | Legacy setting from v1–v6 KES wallets; M-Pesa always charges KES. |
+| `PALPLUSS_API_KEY` | `pp_live_…` (or `pp_test_…` for test mode). **If empty, M-Pesa payments are off and customers see a clear notice.** Server-side only. |
+| `PALPLUSS_CHANNEL_ID` | Your M-Pesa payment channel (Palpluss console → Payment Channels). Needed with a live key unless the channel is set as default. |
+| `PALPLUSS_WEBHOOK_SECRET` | `whsec_…` signing secret for your callback domain (Palpluss console → Webhook signing). With it, unsigned or forged callbacks are refused. |
+| `PALPLUSS_CALLBACK_URL` | Optional. Defaults to `<PUBLIC_API_URL>/api/payments/palpluss/webhook`. Must be public HTTPS. |
+| `PALPLUSS_BASE_URL` | Default `https://api.palpluss.com/v1` (the same for live and test keys). |
+| `PALPLUSS_ALLOW_TEST_MODE` | `false` (default): with `ENVIRONMENT=production`, a simulated (test-mode, `livemode: false`) success never adds credits, so no one can get free credits from a test key left in place. |
+| `PALPLUSS_MAX_STK_KES` | Largest single M-Pesa payment (default `150000`). The documented minimum, KES 10, is fixed in code. |
 | `MIN_DEPOSIT` / `MAX_DEPOSIT` | Unused since v7 (customers buy fixed credit packs). Still accepted so old `.env` files load. |
 | `ORDER_RESERVATION_MINUTES` | How long an unpaid order holds a number. |
 | `ACTIVATION_WINDOW_MINUTES` | How long an activation holds a number for one code (default 20). With no code by then, the customer is refunded. |
@@ -161,6 +166,10 @@ alembic history                                    # list revisions
 
 Always review autogenerated migrations before committing them.
 
+### Upgrading to v8.1 (M-Pesa through Palpluss)
+
+`alembic upgrade head` (revision `b8e1f4c2d9a6`) adds the M-Pesa columns to `transactions` (phone, provider status and IDs, result code, receipt, amount paid, livemode, last check), unique indexes on the Palpluss transaction ID and the M-Pesa receipt, and the `cancelled` status. Paystack attempts that were still `pending` are closed as `abandoned`, since they can no longer be checked; finished Paystack rows stay as history. Remove `PAYSTACK_*` from your environment and set the `PALPLUSS_*` variables. The old return page `/wallet/callback` permanently redirects to `/wallet/payment`. `alembic downgrade` drops the new columns and turns `cancelled` rows into `failed`.
+
 ### Upgrading to v7 (credits and instant numbers)
 
 Migration `c4d81f2a9e55` switches the wallet to **prepaid USD credits** (1 credit = $1):
@@ -171,7 +180,7 @@ Migration `c4d81f2a9e55` switches the wallet to **prepaid USD credits** (1 credi
 
 Behaviour changes:
 
-- **Credits only.** Numbers, proxies and RDPs are paid only from credits. Paystack is used only to buy credit packs; the per-order Paystack payment (`POST /api/orders/{ref}/paystack`) is removed.
+- **Credits only.** Numbers, proxies and RDPs are paid only from credits. Credit packs were bought through Paystack (replaced by M-Pesa/Palpluss in v8.1, which can also pay a single order — see “Payments: M-Pesa through Palpluss”).
 - **The top-up fee** (Admin → Pricing) is added to the KES price of a credit pack. Orders have no fee.
 - **Instant numbers.** Paying for a number assigns the line and makes the order `active` in the same request; the customer lands on the number with a countdown and waits for the code. No admin step.
 - **Customer cancel.** An activation can be cancelled for a full refund until a code arrives (`POST /api/orders/{ref}/cancel`). After a code, or for rentals, it returns 409.
@@ -232,38 +241,52 @@ Then add your real inventory in **Admin → Numbers / Number services / Proxies 
 - **`/` (landing page):** shown to signed-out visitors. It has a short introduction, the three services with their "from" prices, and how it works. It has no buy buttons. A signed-in customer who opens `/` is sent to `/dashboard`.
 - **`/numbers`, `/proxies`, `/rdps`:** public, so anyone can browse items and prices. Numbers are browsed by service: `/numbers` lists General use and the apps, `/numbers/<service>` lists countries with prices and stock, and Select leads to `/checkout/number/<service>?country=XX`. Pressing Select or Buy while signed out opens sign-in, with tabs for "I have an account" and "I'm new here". The page shows the item being bought, and after signing in or creating an account the visitor returns to that item's checkout.
 - **`/dashboard`:** shows the customer's credit balance, active services, next expiry, orders in progress, a warning for services expiring within 7 days, recent credit activity, and links to get a new service.
-- **`/wallet` (Credits):** the balance in $, the credit packs with the exact KES amount Paystack will charge (KES price, top-up fee, rate), credit history and top-ups. Checkout links here with `?need=<cents>&return=<checkout>` when the balance is short; the smallest pack that covers the shortfall is pre-selected and the customer returns to the checkout after paying.
+- **`/wallet` (Credits):** the balance in $, the credit packs with the exact KES amount M-Pesa will charge (KES price, top-up fee, rounding to whole shillings, rate), the M-Pesa phone field, credit history and top-ups (with phone and M-Pesa receipt). Checkout links here with `?need=<cents>&return=<checkout>` when the balance is short; the smallest pack that covers the shortfall is pre-selected and the customer returns to the checkout after paying.
 - **`/my-services/numbers/<id>`:** for an active activation this is the waiting screen: the number with Copy buttons, a countdown, a status line that refreshes every 5 seconds, the inbox, and **Cancel & refund** while no code has arrived.
 - **Navigation:** visitors see Numbers, Proxies and RDPs. Signed-in customers see Dashboard, Numbers, Proxies, RDPs, Progress, My Services, Credits and Account, plus their credit balance in the header.
 - **`/admin` (admin console):** separate from the customer site and never linked from it. It has its own header (with email, View site and Sign out), its own navigation and its own sign-in page at **`/admin/login`**. Signed-out visitors to any `/admin/*` page are sent there and returned to that page after signing in. Customer accounts are refused, and the API enforces the admin role on every `/api/admin/*` route. Admin pages are marked `noindex`.
 
 ## Pricing and currencies
 
-Every product shows its price in **USD first, with the KES equivalent underneath**. Customers pay for orders with **credits** (1 credit = $1, stored in USD cents). **Paystack charges KES**, and only when a customer buys a credit pack: KES price of the credits at the current rate plus the top-up fee.
+Every product shows its price in **USD first, with the KES equivalent underneath**. Customers pay for orders with **credits** (1 credit = $1, stored in USD cents). **M-Pesa charges KES**: for a credit pack, or for a single order paid directly at checkout — the KES price at the current rate (the order's frozen KES price) plus the top-up fee, **rounded up to whole shillings** because M-Pesa only takes whole shillings.
 
 - **Original prices are kept.** Each proxy product and RDP plan stores its own `price` and `currency` (`USD` or `KES`). Admins choose the currency when adding or editing an item. Number prices live in the per-service price matrix and are always USD.
 - **One conversion service.** `backend/services/pricing.py` does every conversion. The API returns `price_usd` and `price_kes` with each item, so the frontend never converts or stores a rate. Price sorting compares KES values, so USD- and KES-priced items sort together correctly.
 - **An admin manages the rate.** **Admin → Pricing** sets the USD/KES rate plus an optional top-up fee (a percentage and/or a fixed KES amount; both default to 0) and the credit packs on sale. Each rate change is a new row in `pricing_rates`, and the page shows the full history with who changed it.
 - **Historical prices are frozen.** Each order stores `list_price`, `list_currency`, `price_usd`, `price_kes` (reference), `fx_rate` and `pricing_rate_id`; new orders have `amount = price_usd`, `currency = USD`. Each top-up stores the KES `amount`, `fee_amount`, `fx_rate`, `credit_pack_id` and the credits bought in `amount_usd`. KES-priced items are converted to credits at the rate in force when ordered. Orders placed before v7 (in KES) are refunded in credits at their own stored rate.
-- **Checkout** shows the product, the service, the price in credits with the KES reference, the customer's balance and the balance after the order. If the balance is short it offers **Top up credits** and **Reserve, pay later**. `GET /api/orders/quote` provides these figures.
+- **Checkout** shows the product, the service, the price in credits with the KES reference, the customer's balance and the balance after the order. If the balance is short it offers **Pay by M-Pesa** (exact KES amount), **Top up credits** and **Reserve, pay later**. `GET /api/orders/quote` provides these figures.
 
 Rounding is half-up to the nearest cent: $3.85 at 129.90 is KES 500.12.
 
-## Paystack setup
+## Payments: M-Pesa through Palpluss
 
-1. Put `PAYSTACK_SECRET_KEY` (and optionally `PAYSTACK_PUBLIC_KEY`) in `backend/.env`, then restart the API.
-2. In the Paystack dashboard, go to **Settings → API Keys & Webhooks** and:
-   - set the **Callback URL** to `https://your-domain/wallet/callback` (the backend also sends this on each transaction);
-   - set the **Webhook URL** to `https://your-domain/api/payments/paystack/webhook`.
-3. Test with Paystack test cards while using `sk_test_…` keys.
+Customers pay with **M-Pesa STK push** through [Palpluss](https://docs.palpluss.com): they type their M-Pesa number, get a prompt on the phone and enter their PIN. There is no card or redirect flow. Implementation: `backend/services/palpluss_service.py` and `backend/routes/payments.py`.
 
-Paystack is used **only to buy credit packs**. Orders are never charged through Paystack directly.
+### Setup
 
-The top-up flow:
-- `POST /api/payments/paystack/initialize {"pack_id"}` prices the pack at the current rate and fee, creates a `pending` transaction and redirects the user to Paystack.
-- Paystack redirects back to `/wallet/callback?reference=…`. The page asks the backend to **verify with Paystack server-to-server**.
-- The webhook (`charge.success`) is checked against its HMAC signature and then re-verified with Paystack's API.
-- The credits are added exactly once (row lock, `processed_at`, and a unique ledger reference `DEP-<ref>`). The KES amount and currency must match what was initialised; the credits added are the pack size stored on the transaction, so a later rate or pack change can't alter them.
+1. In the Palpluss console: finish KYC, create an **M-Pesa payment channel** (Payment Channels) and copy its ID, create a **live API key**, and top up the **service wallet** (Palpluss takes a small fee per STK push from it, even when the customer cancels).
+2. Under **Webhook signing**, add the domain your callback uses (the final host, e.g. `voxline.store` — no redirects) and copy the `whsec_…` secret.
+3. Set `PALPLUSS_API_KEY`, `PALPLUSS_CHANNEL_ID` and `PALPLUSS_WEBHOOK_SECRET` (and optionally `PALPLUSS_CALLBACK_URL`), then restart the API. **Admin → Dashboard** shows “M-Pesa (Palpluss): configured”.
+4. Schedule the maintenance cron (`/api/internal/cron?key=…`, every 1–2 minutes). It re-checks unfinished payments in case a callback was missed.
+
+Test mode (`pp_test_…`) needs no channel and settles about 5 s after the request: `0700000001` → failed (insufficient funds), `0700000002` → cancelled, `0700000003` → failed, any other number → success with a `TEST…` receipt. In production a test-mode success is recorded as failed and adds no credits, unless `PALPLUSS_ALLOW_TEST_MODE=true`.
+
+### Flows
+
+- **Credit pack:** `POST /api/payments/palpluss/stk/topup {pack_id, phone}`. The pack is priced now (credits × rate + fee, rounded up to whole KES) and stored on the transaction.
+- **One order:** `POST /api/payments/palpluss/stk/order {order_reference, phone}` for a `pending`, unpaid order. Amount = the order's frozen KES price + today's fee, rounded up. Checkout reserves the order first (`pay_now: false`), then sends the prompt; Progress offers the same for any pending order. On success the payment is credited (`DEP-<tx>`) and the order paid from it in the same database transaction (`PAY-<order>`, `payment_method = mpesa`). If the order expired or was cancelled meanwhile, the money stays as credits and the customer is notified.
+- The browser polls `GET /api/payments/palpluss/transactions/{reference}` (first check at 5 s, then every 4 s, up to 3 minutes). The backend only asks Palpluss again if the last check is ≥ 8 s old, so many tabs can't use up the 60 requests/minute key limit.
+- Palpluss posts the final status to `/api/payments/palpluss/webhook`. The signature (Standard Webhooks: HMAC-SHA256 over `id.timestamp.body`, ±5 minutes) is checked, and the result is **re-fetched from `GET /transactions/{id}`** before anything is credited. Duplicates are expected and harmless.
+
+### Rules that keep money correct
+
+- **Credited only after verification**, and only for `SUCCESS` with the exact KES amount, currency `KES`, type `STK` and result code 0 — and, in production, `livemode: true`. Anything else is marked failed with the reason (“Payment didn't match…”) for an admin, and nothing is credited. A reused M-Pesa receipt is refused too.
+- **Exactly once:** the transaction row is locked (`SELECT … FOR UPDATE`), `processed_at` is set once, the ledger reference `DEP-<ref>` and order `PAY-<ref>` are unique, and the Palpluss transaction ID and M-Pesa receipt each have a unique index. Tests run 8 parallel polls + callbacks against one payment.
+- **Never auto-retried:** a failed or rate-limited STK request is shown to the customer (“wait N seconds”), never re-sent by the server. A second prompt for the same item within 20 s is refused.
+- `FAILED`, `CANCELLED`, `REVERSED` and `EXPIRED` close the attempt without credit (`failed` / `cancelled` / `abandoned`). Attempts with no answer after 15 minutes are checked one last time and then closed.
+- Limits: minimum KES 10, maximum `PALPLUSS_MAX_STK_KES`; 6 prompt requests per minute (rate limit on both STK routes); Palpluss itself allows 2 prompts per phone per minute.
+- Phone numbers are stored for support and shown masked to customers (`2547****678`). Admins see the full number, receipt, Palpluss transaction ID, result code and a **Check** button for pending attempts (**Admin → Transactions**).
+- Refunds always go to credits. Sending money back to M-Pesa is a manual step in the Palpluss console.
 
 ## Numbers by service
 
@@ -331,7 +354,7 @@ sudo -u postgres psql -c "CREATE DATABASE voxline_test OWNER voxline;"
 cd backend && pytest -q
 ```
 
-The 35 tests cover auth, CSRF, token invalidation, catalogue filters, Paystack (not configured, idempotent verify, amount mismatch, webhook signature and replay, ownership), the full order lifecycle with refunds, access isolation between users, and admin RBAC. They also cover currency conversion and rounding, mixed-currency sorting, admin rate changes, frozen order pricing, fees, Paystack order payments (unverified, amount mismatch, expired reservation, other users), proxy and RDP catalogues and filters, stock reservation and restocking, delivery gating, encrypted storage, credential privacy (other users, anonymous visitors, list payloads, admins), suspension, term expiry, IP whitelists and admin product CRUD.
+The tests (132 at v8.1) cover auth, CSRF, token invalidation, catalogue filters, M-Pesa/Palpluss payments (not configured, test-mode guard, phone validation, signed/unsigned/forged/stale callbacks, idempotent and concurrent crediting, amount and currency mismatch, failed/cancelled/expired/reversed outcomes, provider errors and rate limits, order payment and expiry, ownership), the full order lifecycle with refunds, access isolation between users, and admin RBAC. They also cover currency conversion and rounding, mixed-currency sorting, admin rate changes, frozen order pricing, fees, proxy and RDP catalogues and filters, stock reservation and restocking, delivery gating, encrypted storage, credential privacy (other users, anonymous visitors, list payloads, admins), suspension, term expiry, IP whitelists and admin product CRUD.
 
 ```bash
 cd frontend && npm run typecheck && npm run build
@@ -343,7 +366,7 @@ cd frontend && npm run typecheck && npm run build
 
 **Free hosting (Render + Supabase, $0):** follow [`docs/DEPLOY-RENDER.md`](docs/DEPLOY-RENDER.md). It runs as one free web service, uses `render.yaml`, and sets itself up on first start.
 
-**Hosting with Docker and Cloudflare:** follow [`docs/DEPLOY.md`](docs/DEPLOY.md). It covers one VPS with `deploy/docker-compose.yml` (PostgreSQL, API, website, Cloudflare Tunnel), a domain on Cloudflare, Paystack URLs, backups and updates. The notes below are for running without Docker.
+**Hosting with Docker and Cloudflare:** follow [`docs/DEPLOY.md`](docs/DEPLOY.md). It covers one VPS with `deploy/docker-compose.yml` (PostgreSQL, API, website, Cloudflare Tunnel), a domain on Cloudflare, Palpluss (M-Pesa) setup, backups and updates. The notes below are for running without Docker.
 
 **Backend**
 
@@ -377,9 +400,9 @@ server {
 }
 ```
 
-Terminate TLS at nginx (for example with certbot). Next.js forwards `/api/*` to FastAPI, which includes the Paystack webhook.
+Terminate TLS at nginx (for example with certbot). Next.js forwards `/api/*` to FastAPI, which includes the Palpluss callback (`/api/payments/palpluss/webhook`).
 
-**Before launch:** set `CREDENTIALS_ENCRYPTION_KEY` (and back it up), purge the seeded inventory, set live Paystack keys and the webhook URL, schedule the maintenance cron, review the Terms and Privacy pages with counsel, and change the support email on `/support`.
+**Before launch:** set `CREDENTIALS_ENCRYPTION_KEY` (and back it up), purge the seeded inventory, set the live Palpluss key, channel ID and webhook signing secret (with the final callback host registered as a signing domain), schedule the maintenance cron, review the Terms and Privacy pages with counsel, and change the support email on `/support`.
 
 ## Security summary
 
